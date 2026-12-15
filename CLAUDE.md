@@ -1,0 +1,100 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Status
+
+**Current phase: Phase 1, Foundation: code done, not yet deployed.** Local git repo on `main`; the owner adds the GitHub remote. Built: the full Drizzle schema (`drizzle/0000_init.sql`), auth, limits, the Gemini wrapper, `npm run smoke`, an empty dashboard, settings, admin, export and deletion. Lint, typecheck, offline tests and build pass. Still open: a Neon dev branch and `db:migrate` (DB tests have not run yet), a live `npm run smoke`, Google OAuth, the Vercel project, the deploy, and the first admin via `npm run bootstrap`. Keep this section in step with what actually exists, and update the plan when a decision in it changes.
+
+Phase 1 decisions (15 Dec 2026, also recorded in the plan):
+
+- Sign-up uses invite codes plus `SIGNUP_MODE` (closed | invite), not the email allowlist. Google and email/password only; GitHub was removed everywhere.
+- Email uses the speaking app's Gmail SMTP vars (`GMAIL_USER`, `GMAIL_APP_PASSWORD`, `APP_BASE_URL`).
+- `usage_events` is an audit log. Limits are atomic counters in `lib/rate-limit.ts`: `consumeDailyAllowance(userId, kind)` with kind mark | visual | extract. Per-kind daily caps exist for mark and visual (`USER_DAILY_MARK_CAP`, `USER_DAILY_VISUAL_CAP`). There is a global mark cap, and a combined daily cap plus a burst cap per user.
+- `GEMINI_TEXT_MODEL` defaults to `gemini-3.5-flash-lite` in `.env.example`.
+- The design system (tokens, CSS layers, contrast and responsive guard tests) is copied from the speaking app.
+- `users.target_band` holds the user's default target band; `attempts.target_band` holds the band for each attempt.
+
+## What this app is
+
+Invite-only web app for IELTS **Academic** Writing practice: generated Task 1 visuals, Task 2 prompts, timed writing, AI band estimates with criterion-level feedback, corrections and a target-band model answer. General Training, handwritten-photo input and paid plans are out of scope. The plan is the authoritative spec: read it in full before any phase, and follow its "Decisions to confirm" defaults unless the owner changes them.
+
+## Reference implementation
+
+`../IELTS_Speaking_Coach` (the plan calls it `../ielts_speaking_coach`; that is the same folder) is a working app on the same stack. **Read-only: copy patterns from it, never edit it.** Read its `CLAUDE.md` first. What to take from it:
+
+- Auth: `auth.config.ts` (edge-safe) + `auth.ts` + `lib/auth/` (invite-only sign-up, `session.ts` as the only caller of `auth()`, admin role), `proxy.ts` (Next 16's name for `middleware.ts`) with the public-path list. Writing drops GitHub sign-in: Google and email/password only.
+- Limits: `lib/rate-limit.ts` is atomic (`insert ... on conflict do update ... where used < cap`); admins skip daily caps but not the burst cap. Keep the atomic enforcement pattern, and don't count rows after the fact, which can race.
+- Gemini: `lib/gemini/` is the single entry point; `lib/schemas.ts` keeps Zod schemas (the real gate) separate from the looser JSON Schemas sent to Gemini.
+- Ops: `lib/db-guard.ts` (classified 503s), `lib/schema-state.ts` + `scripts/db-check.mts` + `scripts/predeploy-check.mts` (schema-drift gate in `prebuild`), `/api/health`.
+- Tests: Node's built-in `node:test`, compiled with `tsconfig.tests.json` into a gitignored `.testbuild/`, no test-runner dependency. `tests/structure/` reads the source to enforce rules such as "every query filters by user_id" and "every route is authenticated".
+
+Differences from the speaking app: the env var is `GEMINI_TEXT_MODEL`, not `GEMINI_MODEL`. Charts use Recharts (the plan's choice), not Chart.js. `npm run smoke` here means one live Gemini JSON-schema call that prints the accepted model ID (plan Phase 1). The speaking app's deployment check is `npm run smoke:deploy -- <url>` here.
+
+## Commands
+
+```
+npm run dev | build | lint | typecheck
+npm run test                 # node:test; DB tests skip when DATABASE_URL is unset
+npm run db:generate | db:migrate | db:studio | db:check
+npm run smoke                # one live Gemini JSON-schema call; prints the model ID the API accepted
+npm run smoke:deploy -- <url>   # anonymous checks against a deployment
+npm run bootstrap -- invite|promote [--email x] [--apply]   # first admin on an empty DB; dry run without --apply
+```
+
+Scripts in `scripts/*.mts` run under Node type stripping, so anything they import from `lib/` may use only package imports plus `import type` for relative files (that is why `lib/gemini/index.ts` imports zod as a type only).
+
+Single test (speaking-app pattern): `npx tsc -p tsconfig.tests.json && node --test .testbuild/tests/unit/<file>.test.js`.
+
+Gate before calling any phase done: `npm run lint && npm run typecheck && npm run test && npm run build`. Before a deploy, run `npm run db:check` against production. Migrate production first, then merge. `db:migrate` writes to whatever `DATABASE_URL` points at, so use a Neon dev branch locally.
+
+## Hard rules
+
+- Never call Gemini from the browser. Keys live in server env vars only (`DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_TEXT_MODEL`, `AUTH_SECRET`, Auth.js provider vars). `.env.example` holds names only. Never print or commit `.env*`.
+- No `localStorage` or `sessionStorage` for app data. Drafts autosave to Neon every few seconds.
+- Every user-owned table has `user_id` and every query on it filters by it. The only exception: `prompts` rows with `user_id IS NULL` are the admin-curated library, readable by everyone.
+- Uploaded images (Phase 6) are processed and discarded, never stored.
+- Every score is labelled an AI estimate, never an official IELTS band.
+- Generated prompts are original, never copied from real exam papers.
+
+## Architecture
+
+Stack: Next.js App Router (TypeScript) on Vercel, Neon Postgres + Drizzle (drizzle-kit migrations), Auth.js, Gemini text model via server routes only.
+
+### Task 1 visuals: spec-driven, never image-generated
+
+This is the central design rule. The picture, the stored data and the marker's ground truth must all be the same object.
+
+```
+type + topic -> Gemini writes visual_spec + answer_key (JSON)
+             -> code validates (repair loop: error sent back to Gemini, max 2, then new prompt)
+             -> browser renders from the spec
+             -> the marker receives the same spec as ground truth
+```
+
+- Line, bar, pie → Recharts; table → HTML table; mixed → two specs on one topic. Validation: array lengths match, values positive, pie sums to about 100, 3 to 6 categories or series.
+- Process → SVG numbered boxes and arrows, 5 to 9 stages, labels of 4 words or fewer, linear or cycle.
+- Map → SVG grid (e.g. 20×14) with a fixed feature vocabulary (road, building, river, lake, park, trees, farmland, beach, bridge) in an earlier and a later state. Validate: features in bounds, no building overlap, unique labels, 3 to 6 changes. **Code computes the change list** (added, removed, moved, replaced) by diffing the two states.
+- **Code computes key features** (highest, lowest, biggest change, crossovers) from the numbers. Gemini only words them. The task instruction text is a fixed template in code, not model output.
+- Every visual has a screen-reader text description, and every chart has a data-table alternative.
+- An image-model route exists only as optional Phase 7, behind an env flag.
+
+### Marking pipeline
+
+1. **Code checks**: word count (Task 1 ≥150, Task 2 ≥250), paragraphs, time used. Under-length is flagged to the marker; code applies no penalty.
+2. **Pass 1, evidence**: Task 1 extracts each factual claim and judges it against the spec (correct / wrong figure / wrong trend / unsupported), plus whether an overview exists (quoted) and which key features are covered. Task 2 extracts position, main ideas and coverage of every part of the question.
+3. **Pass 2, scoring, target-blind**: the four criteria (TA/TR, CC, LR, GRA) from a versioned rubric file in the repo. Each criterion returns a band, 2 to 3 quoted evidence items and `why_not_next_band`. Code then applies descriptor caps (TA capped at 5 with no clear overview).
+4. **Pass 3, coaching, target-aware** (target band 7, 7.5, 8 or 9): top three fixes, sentence corrections (which feed `mistakes`), a paragraph rewrite, vocabulary (which feeds `vocab_notebook`), and a model answer (Task 1's is written from the spec).
+
+All passes: low temperature, Zod-validated JSON, one retry. Save `rubric_version` and the model name with every evaluation. Bands are computed in code, never by the model: the task band is the mean of 4 criteria; Writing = (T1 + 2×T2) / 3; both are rounded to the nearest half band, with .25 rounding up to .5 and .75 up to the next whole band. Changing the target band must never change criterion bands for the same essay (tested in Phase 5).
+
+### Data model
+
+`prompts` (one has many visuals in the `visual_spec` jsonb array, plus the `answer_key`) ← `attempts` (status: drafting → submitted → marked | failed; holds `draft_text`, `final_text`, mode, `target_band`) ← `evaluations` (append-only; a re-mark inserts a new row). `mistakes` and `vocab_notebook` come from coaching. `usage_events` holds daily limits per `kind`; the admin is exempt. Auth tables and the allowlist come over from the speaking app. Column lists are in the plan's Data model section.
+
+## Working style
+
+- Build one phase at a time (plan section "Phases for Claude Code"). Stop at its "done when" and show how to verify it.
+- Keep it simple. Don't add libraries or features outside the plan without asking.
+- Commit after each working step.
+- Read current Gemini docs before writing model calls. Model names and free-tier limits change; the model ID comes from `GEMINI_TEXT_MODEL`.

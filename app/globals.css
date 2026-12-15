@@ -1,0 +1,28 @@
+/*
+ * Stylesheet entry point. Imported once, from app/layout.tsx.
+ *
+ * The cascade order is declared in styles/layers.css, imported first so it
+ * holds regardless of how the bundler orders the rest - Next warns that CSS
+ * order can differ between `next dev` and `next build`, and explicit layers
+ * make that irrelevant. A later layer always beats an earlier one, whatever
+ * the selector specificity.
+ *
+ *   reset       element resets
+ *   tokens      colour, type, spacing, radius, shadow, motion - the only
+ *               place raw colour values may appear
+ *   base        element defaults: body, headings, links, focus ring
+ *   components  primitives: button, card, field, chip, tab, badge, alert,
+ *               toast, dialog, empty state, skeleton, table
+ *   shell       app frame and navigation
+ *   pages       feature-specific styles (pages.css, home.css)
+ *   utilities   single-purpose overrides, if ever needed
+ *
+ * See CLAUDE.md, "Design system", for how to add a component.
+ */
+@import "./styles/layers.css";
+@import "./styles/tokens.css";
+@import "./styles/base.css";
+@import "./styles/components.css";
+@import "./styles/shell.css";
+@import "./styles/pages.css";
+@import "./styles/home.css";
