@@ -91,7 +91,7 @@ export function DataTableView({ spec, captionPrefix }: { spec: ChartSpec; captio
 function LineView({ spec }: { spec: ChartSpec }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={categoryRows(spec)} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
+      <LineChart accessibilityLayer={false} data={categoryRows(spec)} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
         <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
         <XAxis dataKey="category" tick={AXIS_TICK} stroke="var(--color-border-strong)" />
         <YAxis tick={AXIS_TICK} stroke="var(--color-border-strong)" width={56} />
@@ -119,7 +119,7 @@ function LineView({ spec }: { spec: ChartSpec }) {
 function BarView({ spec }: { spec: ChartSpec }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={categoryRows(spec)} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
+      <BarChart accessibilityLayer={false} data={categoryRows(spec)} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
         <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey="category" tick={AXIS_TICK} stroke="var(--color-border-strong)" />
         <YAxis tick={AXIS_TICK} stroke="var(--color-border-strong)" width={56} />
@@ -143,12 +143,13 @@ function PieView({ spec }: { spec: ChartSpec }) {
       {spec.series.map((s, pie) => (
         <figure key={pie} className="t1-pie">
           {spec.series.length > 1 ? <figcaption className="t1-pie__title">{s.name}</figcaption> : null}
-          <div className="chart">
+          <div className="chart" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
+              <PieChart accessibilityLayer={false}>
                 <Pie
                   data={pieSlices(spec, pie)}
                   dataKey="value"
+                  rootTabIndex={-1}
                   nameKey="name"
                   outerRadius="75%"
                   label={({ value }) => formatValue(Number(value), "%")}

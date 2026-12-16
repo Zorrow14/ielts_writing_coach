@@ -20,6 +20,9 @@ export default async function NewTask1Page() {
         <p className="muted">
           Academic Task 1: describe a chart, table, process or map in at least 150 words, in about 20 minutes.
         </p>
+        <p>
+          <Link href="/new/task1/upload">Have your own chart or process diagram? Upload a picture of it</Link>
+        </p>
       </header>
       <Task1Generator visuals={visuals} />
     </main>

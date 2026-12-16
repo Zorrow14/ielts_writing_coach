@@ -87,6 +87,7 @@ const GEMINI_ROUTES: Array<{ file: string; handler: string; quota: "mark" | "vis
   { file: "app/api/prompts/task2/route.ts", handler: "POST", quota: "visual" },
   { file: "app/api/attempts/[id]/mark/route.ts", handler: "POST", quota: "mark" },
   { file: "app/api/attempts/[id]/retarget/route.ts", handler: "POST", quota: "mark" },
+  { file: "app/api/prompts/extract/route.ts", handler: "POST", quota: "extract" },
 ];
 
 describe("Gemini routes: the session check precedes every cap and Gemini call", () => {

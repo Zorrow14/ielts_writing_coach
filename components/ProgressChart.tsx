@@ -41,7 +41,7 @@ export default function ProgressChart({ rows, series }: { rows: ProgressRow[]; s
   return (
     <div className="chart" aria-hidden="true">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
+        <LineChart accessibilityLayer={false} data={rows} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
           <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
           <XAxis dataKey="label" tick={AXIS_TICK} stroke="var(--color-border-strong)" />
           <YAxis

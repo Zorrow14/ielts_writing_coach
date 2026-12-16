@@ -18,7 +18,8 @@
     "bootstrap": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bootstrap-owner.mts",
     "smoke:deploy": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-deploy.mts",
     "live:visuals": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node .testbuild/tests/live/visuals-live.js",
-    "live:task2": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node .testbuild/tests/live/task2-live.js"
+    "live:task2": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node .testbuild/tests/live/task2-live.js",
+    "a11y": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node --env-file-if-exists=.env.local --test .testbuild/tests/a11y/signed-in.a11y.js"
   },
   "engines": {
     "node": ">=22.18"
@@ -36,12 +37,17 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "playwright": "1.65.1",
     "typescript": "^5"
+  },
+  "overrides": {
+    "playwright-core": "1.65.1"
   }
 }

@@ -129,7 +129,7 @@ describe("lib/db/writing.ts scopes every statement to the caller", () => {
 });
 
 describe("drafts are saved to the database, not the browser", () => {
-  for (const file of ["components/WritingEditor.tsx", "components/useDraft.ts", "components/Task1Generator.tsx", "components/Task2Generator.tsx", "components/FullTestStarter.tsx", "components/FullTestWriter.tsx", "components/FinishTest.tsx", "components/MarkingRunner.tsx", "components/RewriteButton.tsx", "components/RetargetCoaching.tsx", "components/VocabList.tsx", "components/ProgressChart.tsx"]) {
+  for (const file of ["components/WritingEditor.tsx", "components/useDraft.ts", "components/Task1Generator.tsx", "components/Task2Generator.tsx", "components/FullTestStarter.tsx", "components/FullTestWriter.tsx", "components/FinishTest.tsx", "components/MarkingRunner.tsx", "components/RewriteButton.tsx", "components/RetargetCoaching.tsx", "components/VocabList.tsx", "components/ProgressChart.tsx", "components/Task1Upload.tsx"]) {
     it(file, () => {
       const code = codeOnly(read(file));
       assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB/);

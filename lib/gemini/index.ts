@@ -161,6 +161,9 @@ export function modelName(): string {
 
 export type GenerationConfig = { temperature?: number; seed?: number };
 
+/** Raw image bytes and their checked type: PNG, JPEG or WebP. */
+export type InlineImage = { data: Uint8Array; mimeType: "image/png" | "image/jpeg" | "image/webp" };
+
 export type JsonResult<T> = {
   data: T;
   /** The model the API reports it used, falling back to the requested one. */
@@ -193,13 +196,33 @@ export async function generateJson<T extends z.ZodTypeAny>(options: {
   jsonSchema: object;
   validator: T;
   generationConfig?: GenerationConfig;
+  /**
+   * An uploaded image (Phase 6), sent inline as base64 and never stored:
+   * `store: false` below, and the bytes live only in this request's memory.
+   */
+  image?: InlineImage;
 }): Promise<JsonResult<z.infer<T>>> {
   // The Interactions API takes a list of steps, not bare content parts: the
-  // prompt goes inside one `user_input` step.
+  // prompt (and any image) goes inside one `user_input` step. The docs ask for
+  // the text before a single image
+  // (https://ai.google.dev/gemini-api/docs/image-understanding, 16 Dec 2026).
   const input = [
     {
       type: "user_input" as const,
-      content: [{ type: "text" as const, text: options.prompt }],
+      content: [
+        { type: "text" as const, text: options.prompt },
+        ...(options.image
+          ? [
+              {
+                type: "image" as const,
+                data: Buffer.from(options.image.data).toString("base64"),
+                mime_type: options.image.mimeType,
+                // Chart labels and small figures need the finer tiling.
+                resolution: "high" as const,
+              },
+            ]
+          : []),
+      ],
     },
   ];
 

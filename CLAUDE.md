@@ -4,7 +4,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-**Phase 5, progress and coaching: done (16 Dec 2026). Next: Phase 6.** Built:
+**Phase 6, your own Task 1 images and hardening: done (16 Dec 2026). Next: Phase 7.** Built:
+- **Upload.** `/new/task1/upload` (`components/Task1Upload.tsx`) takes a chart, table or process diagram; maps are refused (owner's choice).
+  - The browser shrinks the photo (canvas, at most 2000 px, JPEG) and posts it once to `POST /api/prompts/extract`.
+  - The route reads it in memory, checks the type from its bytes (`sniffImage`), spends one `extract` allowance and calls Gemini with the image inline (`generateJson({ image })`, `store: false`). It writes nothing to the database. The image is never stored or logged.
+- **Confirm.** The draft comes back as an editable form: a grid of figures, or the stage list for a process.
+  - It is checked live by `validateUpload` (`lib/task1/upload.ts`), which uses the looser `UPLOAD_LIMITS` in `spec.ts`: 1 to 6 lines, 2 to 12 points, zero and negative values allowed (a pie slice still cannot be negative).
+  - `POST /api/prompts/upload` saves only the confirmed figures (`confirmedDraftSchema` in `lib/task1/extract.ts`) as the learner's prompt, with code-computed key features and `answer_key.origin = "upload"`. No migration was needed. Writing, marking and coaching are unchanged.
+- **Limits.** `extract` has no counter of its own: it is bounded by the day (40), burst and global request caps. No migration.
+- **Accessibility.** `npm run a11y` (`tests/a11y/signed-in.a11y.ts`, Playwright plus `@axe-core/playwright`, WCAG 2.2 A and AA) checks every signed-in page at phone, desktop and dark desktop, plus both upload confirm states. 57 checks pass with 0 violations.
+  - Run it against a production build: `npm run build`, then `AUTH_TRUST_HOST=true npx next start -p 3100 -H 127.0.0.1`. Not `next dev`, which reloads pages when `.testbuild/` is written.
+  - It refuses the production branch and any host but this machine, and deletes its users at the end.
+  - The fix it found: Recharts 3 makes charts focusable inside `aria-hidden`, so every chart sets `accessibilityLayer={false}` and every `<Pie>` sets `rootTabIndex={-1}` (structure-tested).
+- **Dependencies.** Playwright 1.65.1, plus an npm `overrides` entry pinning `playwright-core` to 1.65.1, so axe uses the same copy and the cached browser.
+- **Tests.** `tests/unit/upload.test.ts`, `tests/structure/phase6.test.ts` (uploads never stored; every chart has a data table and no hidden focus stop), and `tests/db/phase6-limits.test.ts` (daily limits for a non-admin user). An end-to-end run against a production build passed the full flow: Gemini read an original bar chart exactly, all 8 claims were judged correct, and 429s held through the routes.
+
+**Phase 5, progress and coaching: done (16 Dec 2026).** Built:
 - **Target band.** A setting on `/settings` (7, 7.5, 8, 9; `setTargetBandAction`) that new attempts copy.
 - **Re-coaching.** On a results page, a marked answer can be coached again at another target through `POST /api/attempts/[id]/retarget` (`components/RetargetCoaching.tsx`). Only pass 3 runs: the evaluation's criteria, task band and caps are never touched. The route spends one `mark` allowance; the first coaching through `/coach` stays free.
   - `claimCoaching(userId, evaluationId, retargetTo)` keeps the old coaching in `previous`, and `releaseCoaching` restores it, so a failed re-coach loses nothing.
@@ -67,6 +82,7 @@ npm run db:generate | db:migrate | db:studio | db:check
 npm run smoke                # one live Gemini JSON-schema call; prints the model ID the API accepted
 npm run live:visuals | live:task2   # live Gemini checks: 10 Task 1 visuals; 5 Task 2 types plus a planted essay
 npm run smoke:deploy -- <url>   # anonymous checks against a deployment
+npm run a11y                 # axe on every signed-in page; needs a local production server (see Status, Phase 6)
 npm run bootstrap -- invite|promote [--email x] [--apply]   # first admin on an empty DB; dry run without --apply
 ```
 

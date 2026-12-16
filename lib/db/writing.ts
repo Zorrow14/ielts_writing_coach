@@ -34,7 +34,8 @@ export const CLAIM_TIMEOUT_SEC = 90;
 export type AttemptMode = "practice" | "exam";
 export type AttemptStatus = "drafting" | "submitted" | "marked" | "failed";
 
-export type Task1AnswerKey = { keyFeatures: KeyFeature[] };
+/** `origin: "upload"` marks a visual the learner uploaded and confirmed (Phase 6). */
+export type Task1AnswerKey = { keyFeatures: KeyFeature[]; origin?: "upload" };
 export type TaskType = "task1" | "task2";
 /** prompts.answer_key as read: Task 1 keys hold key features, Task 2 keys hold the parts checklist. */
 export type PromptAnswerKey = Partial<Task1AnswerKey> & Partial<Task2AnswerKey>;

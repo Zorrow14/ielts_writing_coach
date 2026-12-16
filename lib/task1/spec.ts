@@ -57,6 +57,19 @@ export const LIMITS: Readonly<
   table: { categories: [2, 6], series: [3, 6] },
 };
 
+/**
+ * Looser limits for a chart the learner uploaded (Phase 6): a real exam chart
+ * can have two lines or ten years. The ceilings are what the renderer draws
+ * clearly: six colours (Task1Visual's COLOURS) for the compared items, and a
+ * readable number of points along the axis. A table uses no colours.
+ */
+export const UPLOAD_LIMITS: typeof LIMITS = {
+  line: { categories: [2, 12], series: [1, 6] },
+  bar: { categories: [2, 12], series: [1, 6] },
+  pie: { categories: [2, 6], series: [1, 2] },
+  table: { categories: [2, 8], series: [1, 10] },
+};
+
 /** A pie's slices must sum to 100 within this, to allow for rounding. */
 export const PIE_SUM_TOLERANCE = 1;
 
@@ -87,11 +100,17 @@ function checkLabels(where: string, labels: string[], errors: string[]) {
 
 /**
  * Every problem with one spec, as short sentences that can be sent back to
- * Gemini for a repair. Empty when the spec is valid.
+ * Gemini for a repair, or shown to the learner correcting an upload. Empty
+ * when the spec is valid.
+ *
+ * `upload`: the chart came from the learner's photo, so the counts follow
+ * UPLOAD_LIMITS, and zero or negative values are allowed (a temperature in
+ * °C, a year with no sales). A pie slice still cannot be negative.
  */
-export function validateSpec(spec: ChartSpec): string[] {
+export function validateSpec(spec: ChartSpec, options: { upload?: boolean } = {}): string[] {
   const errors: string[] = [];
-  const limits = LIMITS[spec.kind];
+  const upload = options.upload === true;
+  const limits = (upload ? UPLOAD_LIMITS : LIMITS)[spec.kind];
   const name = KIND_NAME[spec.kind];
 
   if (spec.title.trim().length < 5 || spec.title.length > 140) {
@@ -127,7 +146,13 @@ export function validateSpec(spec: ChartSpec): string[] {
       );
       continue;
     }
-    if (series.values.some((v) => !Number.isFinite(v) || v <= 0)) {
+    if (upload) {
+      if (series.values.some((v) => !Number.isFinite(v))) {
+        errors.push(`Series "${series.name}" has a value that is not a number.`);
+      } else if (spec.kind === "pie" && series.values.some((v) => v < 0)) {
+        errors.push(`Pie "${series.name}" has a negative slice; a share cannot be below zero.`);
+      }
+    } else if (series.values.some((v) => !Number.isFinite(v) || v <= 0)) {
       errors.push(`Series "${series.name}" has a value that is zero, negative or not a number; every value must be positive.`);
     }
     if (spec.kind === "pie") {
