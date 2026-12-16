@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-**Current phase: Phase 1, Foundation: deployed; live sign-in and smoke still open.** Repo: https://github.com/Zorrow14/ielts_writing_coach (public). Every push to `main` deploys to production. Built: the full Drizzle schema (`drizzle/0000_init.sql`), auth, limits, the Gemini wrapper, `npm run smoke`, an empty dashboard, settings, admin, export and deletion. Lint, typecheck, build and all tests pass, DB tests included, against the dev branch. Production is live at https://ielts-writing-coach-chi.vercel.app. The predeploy schema check passed in the Vercel build, and `npm run smoke:deploy` passes all 9 checks. Still open: a live `npm run smoke` (needs `GEMINI_API_KEY`), Google OAuth and Gmail SMTP values (local and Vercel), and the first admin via `npm run bootstrap`.
+**Current phase: Phase 1, Foundation: deployed; live sign-in and smoke still open.** Repo: https://github.com/Zorrow14/ielts_writing_coach (public). Every push to `main` deploys to production. Built: the full Drizzle schema (`drizzle/0000_init.sql`), auth, limits, the Gemini wrapper, `npm run smoke`, an empty dashboard, settings, admin, export and deletion. Lint, typecheck, build and all tests pass, DB tests included, against the dev branch. Production is live at https://ieltswritingcoach.vercel.app. The predeploy schema check passed in the Vercel build, and `npm run smoke:deploy` passes all 9 checks. Still open: a live `npm run smoke` (needs `GEMINI_API_KEY`), Google OAuth and Gmail SMTP values (local and Vercel), and the first admin via `npm run bootstrap`.
 
 Infrastructure (16 Dec 2026):
 
