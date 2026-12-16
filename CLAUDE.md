@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-**Current phase: Phase 1, Foundation: code done, not yet deployed.** Local git repo on `main`, no remote yet. Built: the full Drizzle schema (`drizzle/0000_init.sql`), auth, limits, the Gemini wrapper, `npm run smoke`, an empty dashboard, settings, admin, export and deletion. Lint, typecheck, build and all tests pass, DB tests included, against the dev branch. Still open: a live `npm run smoke` (needs `GEMINI_API_KEY`), Google OAuth and Gmail SMTP values, a GitHub repo connected to Vercel, the first deploy, and the first admin via `npm run bootstrap`.
+**Current phase: Phase 1, Foundation: deployed; live sign-in and smoke still open.** Repo: https://github.com/Zorrow14/ielts_writing_coach (public). Every push to `main` deploys to production. Built: the full Drizzle schema (`drizzle/0000_init.sql`), auth, limits, the Gemini wrapper, `npm run smoke`, an empty dashboard, settings, admin, export and deletion. Lint, typecheck, build and all tests pass, DB tests included, against the dev branch. Production is live at https://ielts-writing-coach-chi.vercel.app. The predeploy schema check passed in the Vercel build, and `npm run smoke:deploy` passes all 9 checks. Still open: a live `npm run smoke` (needs `GEMINI_API_KEY`), Google OAuth and Gmail SMTP values (local and Vercel), and the first admin via `npm run bootstrap`.
 
 Infrastructure (16 Dec 2026):
 
 - Neon project `ielts_writing_coach` (`dry-smoke-48598495`, aws-ap-southeast-1, Postgres 18). Branch `main` is production (endpoint `ep-autumn-wave-bihv1qdt`). Branch `dev` (`br-broad-cake-bit1vz3k`, endpoint `ep-plain-glitter-bi9ple9a`) is for local work and Vercel previews. Both are migrated to `0000_init`.
-- Vercel project `ielts_writing_coach` (`prj_B6FkKbx4gOFWSRrVnnUBTfbMGCLU`), functions in `sin1`. Env vars set: `DATABASE_URL` (production→main, preview→dev), `AUTH_SECRET`, `SIGNUP_MODE=invite`, `GEMINI_TEXT_MODEL`.
+- Vercel project `ielts-writing-coach` (`prj_oWfWNIEm0rFDiDOEbRUjvfgbNTJ3`, team `team_frptpMbmvJZPEcKk4QyOddKy`), imported from the GitHub repo by the owner, functions in `sin1`. Env vars set: `DATABASE_URL` (production→main, preview→dev), `AUTH_SECRET`, `SIGNUP_MODE=invite`, `GEMINI_TEXT_MODEL`, `APP_BASE_URL` (production). Vercel Authentication stays on its default: it protects previews, not the production URL.
 - `.env.local` points at the dev branch. `db-check` prints the endpoint id, so you can confirm the target before a write. Keep this section in step with what actually exists, and update the plan when a decision in it changes.
 
 Phase 1 decisions (15 Dec 2026, also recorded in the plan):
