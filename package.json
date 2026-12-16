@@ -16,7 +16,8 @@
     "db:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db-check.mts",
     "smoke": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke.mts",
     "bootstrap": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bootstrap-owner.mts",
-    "smoke:deploy": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-deploy.mts"
+    "smoke:deploy": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-deploy.mts",
+    "live:visuals": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node .testbuild/tests/live/visuals-live.js"
   },
   "engines": {
     "node": ">=22.18"

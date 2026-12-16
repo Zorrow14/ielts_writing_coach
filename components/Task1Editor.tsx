@@ -175,7 +175,7 @@ export default function Task1Editor({
           autoCorrect={mode === "exam" ? "off" : undefined}
           autoCapitalize="sentences"
           readOnly={submitting || examOver}
-          placeholder="Start with a sentence that says what the chart shows, then give an overview of the main trends."
+          placeholder="Start with a sentence that says what the visual shows, then give an overview of the main features."
         />
       </div>
 

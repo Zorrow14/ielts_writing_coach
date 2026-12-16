@@ -18,7 +18,7 @@ const WAIT_MS = 5_000;
 
 const COPY = {
   mark: {
-    running: "Marking your answer: checking every figure against the chart, then scoring the four criteria. This takes about 20 to 40 seconds.",
+    running: "Marking your answer: checking every claim against the visual, then scoring the four criteria. This takes about 20 to 40 seconds.",
     retry: "Try marking again",
     fallback: "Could not mark your answer. Try again.",
   },

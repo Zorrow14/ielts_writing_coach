@@ -15,7 +15,8 @@
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { getDb } from "./index";
 import { attempts, evaluations, mistakes, prompts, users, vocabNotebook } from "./schema";
-import type { ChartSpec, ChartSubtype, KeyFeature } from "../task1/spec";
+import type { KeyFeature } from "../task1/spec";
+import type { Task1Subtype, VisualSpec } from "../task1/visual";
 import type {
   CapApplied,
   CoachingOutput,
@@ -50,10 +51,10 @@ export async function recentTopics(userId: string, limit = 15): Promise<string[]
 export async function insertTask1Prompt(
   userId: string,
   input: {
-    subtype: ChartSubtype;
+    subtype: Task1Subtype;
     topic: string;
     questionText: string;
-    specs: ChartSpec[];
+    specs: VisualSpec[];
     answerKey: Task1AnswerKey;
   },
 ): Promise<string> {
@@ -77,7 +78,7 @@ export type PromptView = {
   subtype: string;
   topic: string | null;
   questionText: string;
-  specs: ChartSpec[];
+  specs: VisualSpec[];
   answerKey: Task1AnswerKey;
 };
 
@@ -101,7 +102,7 @@ export async function getPrompt(userId: string, promptId: string): Promise<Promp
     subtype: row.subtype,
     topic: row.topic,
     questionText: row.questionText,
-    specs: row.visualSpec as ChartSpec[],
+    specs: row.visualSpec as VisualSpec[],
     answerKey: row.answerKey as Task1AnswerKey,
   };
 }

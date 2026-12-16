@@ -21,7 +21,7 @@
 export const CHART_KINDS = ["line", "bar", "pie", "table"] as const;
 export type ChartKind = (typeof CHART_KINDS)[number];
 
-/** The Task 1 subtypes Phase 2 generates. Process and map arrive in Phase 3. */
+/** The chart subtypes. Process and map are in visual.ts (TASK1_VISUAL_SUBTYPES). */
 export const CHART_SUBTYPES = ["line", "bar", "pie", "table", "mixed"] as const;
 export type ChartSubtype = (typeof CHART_SUBTYPES)[number];
 
@@ -192,7 +192,23 @@ export type KeyFeatureType =
   | "crossover"
   | "largest_share"
   | "smallest_share"
-  | "biggest_gap";
+  | "biggest_gap"
+  // Process diagrams (process.ts)
+  | "process_overall"
+  | "process_start"
+  | "process_middle"
+  | "process_end"
+  // Maps (map.ts): the overall picture, then one per computed change
+  | "map_overall"
+  | "map_added"
+  | "map_removed"
+  | "map_replaced"
+  | "map_moved"
+  | "map_enlarged"
+  | "map_reduced"
+  | "map_extended"
+  | "map_shortened"
+  | "map_rerouted";
 
 export type KeyFeature = {
   /** Stable within a prompt: "k1", "k2", ... The marker reports coverage by id. */

@@ -9,7 +9,8 @@
  * exactly.
  *
  * Every chart has a screen-reader description and a data-table alternative.
- * A "table" visual is the table itself.
+ * A "table" visual is the table itself. Process diagrams and maps are drawn
+ * by ProcessDiagram and MapView from layouts computed in lib/task1.
  */
 import {
   Bar,
@@ -35,6 +36,9 @@ import {
   seriesKey,
   type ChartSpec,
 } from "@/lib/task1/spec";
+import { isMap, isProcess, type VisualSpec } from "@/lib/task1/visual";
+import MapView from "./MapView";
+import ProcessDiagram from "./ProcessDiagram";
 
 /** Series colours are tokens; lines also get a dash pattern, so colour is never the only cue. */
 const COLOURS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)"];
@@ -198,12 +202,18 @@ export function ChartView({ spec, index }: { spec: ChartSpec; index?: number }) 
   );
 }
 
-export default function Task1Visual({ specs }: { specs: ChartSpec[] }) {
+export default function Task1Visual({ specs }: { specs: VisualSpec[] }) {
   return (
     <div className="t1-visuals">
-      {specs.map((spec, i) => (
-        <ChartView key={i} spec={spec} index={i} />
-      ))}
+      {specs.map((spec, i) =>
+        isProcess(spec) ? (
+          <ProcessDiagram key={i} spec={spec} index={i} />
+        ) : isMap(spec) ? (
+          <MapView key={i} spec={spec} index={i} />
+        ) : (
+          <ChartView key={i} spec={spec} index={i} />
+        ),
+      )}
     </div>
   );
 }

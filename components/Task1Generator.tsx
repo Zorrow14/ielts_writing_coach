@@ -1,10 +1,12 @@
 "use client";
 
 /**
- * New Task 1 (plan: "Pages and user flow", /new/task1): pick a chart type and
- * an optional topic, generate, look at the visual, then start writing in
- * practice or exam mode. Regenerating makes a new prompt (and spends one
- * "new prompt" from the daily allowance).
+ * New Task 1 (plan: "Pages and user flow", /new/task1): pick a visual type
+ * (chart, table, mixed, process or map) and an optional topic, generate, look
+ * at the visual, then start writing in practice or exam mode. "Regenerate"
+ * replaces a bad visual with a new one of the same type and topic. Every
+ * generation spends one "new visual" from its own daily allowance, shown
+ * here; after each request the page refreshes so the count is the server's.
  */
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -12,7 +14,7 @@ import ErrorReference from "./ErrorReference";
 import SegmentedField from "./SegmentedField";
 import Task1Visual from "./Task1Visual";
 import { referenceFrom } from "@/lib/error-reference";
-import type { ChartSpec } from "@/lib/task1/spec";
+import type { Task1Subtype, VisualSpec } from "@/lib/task1/visual";
 
 const TYPES = [
   { value: "random", label: "Any" },
@@ -21,9 +23,12 @@ const TYPES = [
   { value: "pie", label: "Pie" },
   { value: "table", label: "Table" },
   { value: "mixed", label: "Mixed" },
+  { value: "process", label: "Process" },
+  { value: "map", label: "Map" },
 ] as const;
 
-type Generated = { promptId: string; topic: string; questionText: string; specs: ChartSpec[] };
+type Generated = { promptId: string; subtype: Task1Subtype; topic: string; questionText: string; specs: VisualSpec[] };
+type Request = { subtype: string; topic: string | undefined };
 type Failure = { message: string; reference: string | null };
 
 function messageFrom(body: unknown, fallback: string): string {
@@ -31,41 +36,56 @@ function messageFrom(body: unknown, fallback: string): string {
   return typeof error === "string" && error.trim() !== "" ? error : fallback;
 }
 
-export default function Task1Generator() {
+/** Today's new-visual allowance: a count, "admin" (no daily limit), or null when it could not be loaded. */
+export type VisualAllowance = { used: number; cap: number } | "admin" | null;
+
+export default function Task1Generator({ visuals }: { visuals: VisualAllowance }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"generate" | "practice" | "exam" | null>(null);
   const [generated, setGenerated] = useState<Generated | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [last, setLast] = useState<Request | null>(null);
 
-  async function generate(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    void generate({
+      subtype: String(form.get("subtype") ?? "random"),
+      topic: String(form.get("topic") ?? "").trim() || undefined,
+    });
+  }
+
+  async function generate(request: Request) {
     setBusy("generate");
     setFailure(null);
     try {
       const response = await fetch("/api/prompts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subtype: String(form.get("subtype") ?? "random"),
-          topic: String(form.get("topic") ?? "").trim() || undefined,
-        }),
+        body: JSON.stringify(request),
       });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         setFailure({
-          message: messageFrom(body, "Could not make a new chart. Try again."),
+          message: messageFrom(body, "Could not make a new visual. Try again."),
           reference: referenceFrom(body, response.headers.get("x-request-id")),
         });
         return;
       }
-      setGenerated(body as Generated);
+      const made = body as Generated;
+      setGenerated(made);
+      // Regenerate keeps the type that was actually made ("Any" included) and the topic.
+      setLast({ subtype: made.subtype, topic: request.topic });
     } catch {
       setFailure({ message: "Could not reach the server. Check your connection and try again.", reference: null });
     } finally {
       setBusy(null);
+      // A request spends the allowance even when generation fails: show the server's count.
+      router.refresh();
     }
   }
+
+  const left = visuals && visuals !== "admin" ? Math.max(0, visuals.cap - visuals.used) : null;
 
   async function start(mode: "practice" | "exam") {
     if (!generated) return;
@@ -95,8 +115,8 @@ export default function Task1Generator() {
 
   return (
     <div className="t1-gen">
-      <form className="card t1-gen__form" onSubmit={generate}>
-        <SegmentedField name="subtype" legend="Chart type" options={TYPES} value="random" />
+      <form className="card t1-gen__form" onSubmit={submit}>
+        <SegmentedField name="subtype" legend="Visual type" options={TYPES} value="random" />
         <div className="field">
           <label htmlFor="topic" className="field__label">
             Topic (optional)
@@ -106,14 +126,14 @@ export default function Task1Generator() {
             name="topic"
             className="input"
             maxLength={60}
-            placeholder="For example: water use, cinema visits"
+            placeholder="For example: water use, a fishing village"
             autoComplete="off"
           />
-          <p className="field__hint">Leave it empty for a surprise. Every chart is newly made up, not from a real exam.</p>
+          <p className="field__hint">Leave it empty for a surprise. Every visual is newly made up, not from a real exam.</p>
         </div>
         <div className="button-row">
           <button type="submit" className="button" disabled={busy !== null}>
-            {busy === "generate" ? "Making a chart…" : generated ? "Make another" : "Make a chart"}
+            {busy === "generate" ? "Making a visual…" : generated ? "Make another" : "Make a visual"}
           </button>
           {busy === "generate" ? (
             <span className="muted" role="status">
@@ -121,6 +141,13 @@ export default function Task1Generator() {
             </span>
           ) : null}
         </div>
+        {visuals === "admin" ? (
+          <p className="muted">No daily limit on new visuals (admin).</p>
+        ) : visuals ? (
+          <p className="muted">
+            {left} of {visuals.cap} new visuals left today. The limit resets at midnight UTC.
+          </p>
+        ) : null}
       </form>
 
       {failure ? (
@@ -142,6 +169,17 @@ export default function Task1Generator() {
             ))}
           </div>
           <Task1Visual specs={generated.specs} />
+          <div className="button-row">
+            <button
+              type="button"
+              className="button button--secondary"
+              disabled={busy !== null || last === null || left === 0}
+              onClick={() => last && void generate(last)}
+            >
+              {busy === "generate" ? "Making a visual…" : "Regenerate"}
+            </button>
+            <span className="muted">Replaces this visual with a new one of the same type and topic.</span>
+          </div>
           <div className="button-row">
             <button type="button" className="button" disabled={busy !== null} onClick={() => void start("practice")}>
               {busy === "practice" ? "Starting…" : "Start practice"}

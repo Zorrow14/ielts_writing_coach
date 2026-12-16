@@ -63,6 +63,25 @@
     --chart-5: #a1272d;
     --chart-6: #4a5a6a;
 
+    /* Task 1 map symbols. Features are also told apart by shape and by
+       their labels (which carry a halo in --map-ground), and every map has
+       a text version, so these are fills, not the only cue. */
+    --map-ground: #fbfaf6;
+    --map-water: #a9cbe6;
+    --map-water-edge: #4f7fa8;
+    --map-road: #948d7e;
+    --map-road-line: #ffffff;
+    --map-building: #5d5a54;
+    --map-park: #cfe5c4;
+    --map-park-edge: #5f8f52;
+    --map-tree: #7fae6d;
+    --map-tree-edge: #3f6b33;
+    --map-farmland: #efe2b5;
+    --map-furrow: #b59a4e;
+    --map-beach: #f3e3b8;
+    --map-beach-edge: #b08d43;
+    --map-bridge: #8a6a4a;
+
     /* --- Typography --------------------------------------------------- */
     --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI",
       sans-serif;
@@ -174,6 +193,21 @@
     --chart-4: #d49be0;
     --chart-5: #f28b82;
     --chart-6: #b5c0cc;
+    --map-ground: #1f2428;
+    --map-water: #2f5677;
+    --map-water-edge: #6f9fca;
+    --map-road: #8a8478;
+    --map-road-line: #1f2428;
+    --map-building: #c8c2b4;
+    --map-park: #2c4a2c;
+    --map-park-edge: #6f9e5f;
+    --map-tree: #4f7d45;
+    --map-tree-edge: #8fc47f;
+    --map-farmland: #4a4226;
+    --map-furrow: #a08a4a;
+    --map-beach: #5a4d2c;
+    --map-beach-edge: #c7a55a;
+    --map-bridge: #b08a62;
   }
 
   /* --- Colour: dark, following the system ------------------------------
@@ -206,6 +240,21 @@
       --chart-4: #d49be0;
       --chart-5: #f28b82;
       --chart-6: #b5c0cc;
+      --map-ground: #1f2428;
+      --map-water: #2f5677;
+      --map-water-edge: #6f9fca;
+      --map-road: #8a8478;
+      --map-road-line: #1f2428;
+      --map-building: #c8c2b4;
+      --map-park: #2c4a2c;
+      --map-park-edge: #6f9e5f;
+      --map-tree: #4f7d45;
+      --map-tree-edge: #8fc47f;
+      --map-farmland: #4a4226;
+      --map-furrow: #a08a4a;
+      --map-beach: #5a4d2c;
+      --map-beach-edge: #c7a55a;
+      --map-bridge: #b08a62;
     }
   }
 

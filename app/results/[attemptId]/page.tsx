@@ -1,7 +1,8 @@
 /**
  * Results (plan: "Pages and user flow", /results/[attemptId]). Server-rendered
  * from the database: the task band and four criteria, the claim check against
- * the chart, the overview and key features, then the coaching. MarkingRunner
+ * the visual (chart figures, a stage list, or a map's computed change list),
+ * the overview and key features, then the coaching. MarkingRunner
  * triggers whichever step is still missing and refreshes this page.
  *
  * Every score here is labelled an AI estimate.
@@ -17,16 +18,52 @@ import { annotate } from "@/lib/marking/annotate";
 import { CRITERIA, CRITERION_LABEL, formatBand } from "@/lib/marking/bands";
 import type { ClaimVerdict, CoachingOutput } from "@/lib/marking/shapes";
 import { isUuid } from "@/lib/route-helpers";
-import { KIND_NAME, type ChartSpec } from "@/lib/task1/spec";
+import { isChart, visualName, type VisualSpec } from "@/lib/task1/visual";
 
 export const metadata: Metadata = { title: "Results | IELTS Writing Coach" };
 
-const VERDICT: Record<ClaimVerdict, { label: string; badge: string }> = {
+/**
+ * The stored verdicts are the same for every visual; only the wording
+ * differs. For a process or a map, "wrong figure" is a wrong detail (a stage,
+ * a feature, a place) and "wrong trend" a wrong order or a change described
+ * the wrong way round (lib/marking/task1.ts, EVIDENCE_SYSTEM).
+ */
+type VerdictWords = Record<ClaimVerdict, { label: string; badge: string }>;
+
+const CHART_VERDICT: VerdictWords = {
   correct: { label: "Correct", badge: "badge badge--success" },
   wrong_figure: { label: "Wrong figure", badge: "badge badge--danger" },
   wrong_trend: { label: "Wrong trend", badge: "badge badge--danger" },
   unsupported: { label: "Not in the data", badge: "badge badge--warning" },
 };
+
+const PROCESS_VERDICT: VerdictWords = {
+  ...CHART_VERDICT,
+  wrong_figure: { label: "Wrong detail", badge: "badge badge--danger" },
+  wrong_trend: { label: "Wrong order", badge: "badge badge--danger" },
+  unsupported: { label: "Not in the diagram", badge: "badge badge--warning" },
+};
+
+const MAP_VERDICT: VerdictWords = {
+  ...CHART_VERDICT,
+  wrong_figure: { label: "Wrong detail", badge: "badge badge--danger" },
+  wrong_trend: { label: "Wrong change", badge: "badge badge--danger" },
+  unsupported: { label: "Not on the maps", badge: "badge badge--warning" },
+};
+
+function verdictWords(specs: VisualSpec[]): VerdictWords {
+  if (specs.every(isChart)) return CHART_VERDICT;
+  return specs.some((s) => s.kind === "map") ? MAP_VERDICT : PROCESS_VERDICT;
+}
+
+/** "figure and trend", "stage", "feature and change": what the claim check looked at. */
+function claimsAbout(specs: VisualSpec[]): string {
+  if (specs.every(isChart)) return "Every figure and trend in your answer, checked against the chart's data.";
+  if (specs.some((s) => s.kind === "map")) {
+    return "Every feature, place and change in your answer, checked against the maps and the change list computed from them.";
+  }
+  return "Every stage and step in your answer, checked against the diagram's stage list.";
+}
 
 function paragraphs(text: string): string[] {
   return text
@@ -40,10 +77,6 @@ function minutes(seconds: number | null): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${m} min ${String(s).padStart(2, "0")} s`;
-}
-
-function visualName(specs: ChartSpec[]): string {
-  return specs.map((s) => KIND_NAME[s.kind]).join(" and ");
 }
 
 function Scores({ evaluation }: { evaluation: EvaluationView }) {
@@ -102,7 +135,8 @@ function Scores({ evaluation }: { evaluation: EvaluationView }) {
   );
 }
 
-function ClaimCheck({ evaluation }: { evaluation: EvaluationView }) {
+function ClaimCheck({ evaluation, specs }: { evaluation: EvaluationView; specs: VisualSpec[] }) {
+  const VERDICT = verdictWords(specs);
   const { codeChecks, claims, overview, keyFeatures } = evaluation.claimCheck;
   const wrong = claims.filter((c) => c.verdict !== "correct").length;
   return (
@@ -144,8 +178,7 @@ function ClaimCheck({ evaluation }: { evaluation: EvaluationView }) {
       <section className="card" aria-labelledby="claims-title">
         <h2 id="claims-title">Claim check</h2>
         <p className="muted">
-          Every figure and trend in your answer, checked against the chart&apos;s data. {claims.length} claims,{" "}
-          {wrong} not matching the data.
+          {claimsAbout(specs)} {claims.length} claims, {wrong} not matching.
         </p>
         {claims.length > 0 ? (
           <div className="table-scroll" role="region" tabIndex={0} aria-label="Claims checked against the data">
@@ -171,7 +204,7 @@ function ClaimCheck({ evaluation }: { evaluation: EvaluationView }) {
             </table>
           </div>
         ) : (
-          <p>No claims about the data were found.</p>
+          <p>No claims about the visual were found.</p>
         )}
       </section>
 
@@ -184,7 +217,7 @@ function ClaimCheck({ evaluation }: { evaluation: EvaluationView }) {
         ) : (
           <p>
             <span className="badge badge--danger">No clear overview</span> Add two sentences that sum up the main
-            trends or differences without figures. Without one, Task Achievement is capped at 5.
+            trends, differences, stages or changes without details. Without one, Task Achievement is capped at 5.
           </p>
         )}
         <ul className="feature-list" role="list">
@@ -268,7 +301,7 @@ function Coaching({ essay, coaching, targetBand }: { essay: string; coaching: Co
 
       {coaching.vocabulary.length > 0 ? (
         <section className="card" aria-labelledby="vocab-title">
-          <h2 id="vocab-title">Vocabulary for this chart</h2>
+          <h2 id="vocab-title">Vocabulary for this task</h2>
           <ul className="vocab-list">
             {coaching.vocabulary.map((v, i) => (
               <li key={i}>
@@ -324,7 +357,7 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
       {evaluation ? (
         <>
           <Scores evaluation={evaluation} />
-          <ClaimCheck evaluation={evaluation} />
+          <ClaimCheck evaluation={evaluation} specs={prompt.specs} />
           {evaluation.coaching.status === "ready" ? (
             <Coaching essay={essay} coaching={evaluation.coaching} targetBand={evaluation.coaching.targetBand} />
           ) : (

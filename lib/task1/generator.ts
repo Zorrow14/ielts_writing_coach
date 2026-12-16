@@ -12,27 +12,18 @@
  * `generate` is injectable so the repair loop is tested without the network.
  */
 import * as z from "zod";
-import { generateJson, LOW_TEMPERATURE, type JsonResult } from "../gemini";
 import {
-  KIND_NAME,
-  LIMITS,
-  validateVisuals,
-  type ChartKind,
-  type ChartSpec,
-  type ChartSubtype,
-} from "./spec";
+  generateWithRepairs,
+  checkText,
+  MAX_REPAIRS,
+  REPAIR_DEADLINE_MS,
+  repairPrompt,
+  VisualRejectedError,
+  type RepairDeps,
+} from "./repair";
+import { KIND_NAME, LIMITS, validateVisuals, type ChartKind, type ChartSpec, type ChartSubtype } from "./spec";
 
-/** Raised when the charts are still invalid after the repairs. */
-export class VisualRejectedError extends Error {
-  constructor(readonly problems: string[]) {
-    super(`The generated chart failed validation after repairs: ${problems.slice(0, 3).join(" ")}`);
-    this.name = "VisualRejectedError";
-  }
-}
-
-export const MAX_REPAIRS = 2;
-/** No repair starts after this, so the whole request stays inside Vercel's 60 s. */
-export const REPAIR_DEADLINE_MS = 35_000;
+export { MAX_REPAIRS, REPAIR_DEADLINE_MS, repairPrompt, VisualRejectedError };
 
 /** Pairs a mixed prompt can use: two different kinds that sit well together. */
 export const MIXED_PAIRS: ReadonlyArray<readonly [ChartKind, ChartKind]> = [
@@ -204,20 +195,6 @@ export function buildPrompt(options: {
   return lines.join("\n");
 }
 
-export function repairPrompt(original: string, previous: unknown, problems: string[]): string {
-  return [
-    original,
-    "",
-    "Your previous reply was:",
-    JSON.stringify(previous),
-    "",
-    "It failed these checks:",
-    ...problems.map((p) => `- ${p}`),
-    "",
-    "Fix every problem and return the whole corrected JSON.",
-  ].join("\n");
-}
-
 // ---------------------------------------------------------------------------
 // The loop
 // ---------------------------------------------------------------------------
@@ -241,15 +218,6 @@ function toSpec(kind: ChartKind, raw: RawChart): ChartSpec {
   };
 }
 
-function checkText(topic: string, description: string): string[] {
-  const problems: string[] = [];
-  if (topic.trim().length < 3 || topic.length > 60) problems.push("topic must be 3 to 60 characters.");
-  const d = description.trim();
-  if (d.length < 20 || d.length > 300) problems.push("description must be one sentence of 20 to 300 characters.");
-  else if (!/^The\b/.test(d)) problems.push("description must begin with 'The'.");
-  return problems;
-}
-
 export type GeneratedCharts = {
   topic: string;
   description: string;
@@ -257,8 +225,6 @@ export type GeneratedCharts = {
   model: string;
   repairs: number;
 };
-
-type Generate = (options: Parameters<typeof generateJson>[0]) => Promise<JsonResult<unknown>>;
 
 export function pickKinds(subtype: ChartSubtype, random: () => number = Math.random): ChartKind[] {
   if (subtype !== "mixed") return [subtype];
@@ -271,46 +237,30 @@ export async function generateCharts(
     topic: string | null;
     avoidTopics: string[];
   },
-  deps: { generate?: Generate; random?: () => number; now?: () => number } = {},
+  deps: RepairDeps = {},
 ): Promise<GeneratedCharts> {
-  const generate: Generate = deps.generate ?? (generateJson as unknown as Generate);
   const random = deps.random ?? Math.random;
-  const now = deps.now ?? Date.now;
-  const started = now();
-
   const kinds = pickKinds(options.subtype, random);
   const area = TOPIC_AREAS[Math.floor(random() * TOPIC_AREAS.length)];
   const prompt = buildPrompt({ kinds, topic: options.topic, area, avoidTopics: options.avoidTopics });
-  const validator = kinds.length === 1 ? singleOutput : mixedOutput;
-  const jsonSchema = outputJsonSchema(kinds);
 
-  let request = prompt;
-  let problems: string[] = [];
-  for (let repairs = 0; repairs <= MAX_REPAIRS; repairs += 1) {
-    if (repairs > 0 && now() - started > REPAIR_DEADLINE_MS) break;
-    const result = await generate({
-      systemInstruction: GENERATOR_SYSTEM,
-      prompt: request,
-      jsonSchema,
-      validator,
-      // A fresh seed per prompt: without one, similar requests come back as
-      // near-identical charts.
-      generationConfig: repairs === 0 ? { temperature: 0.9, seed: Math.floor(random() * 2_147_483_647) } : { temperature: LOW_TEMPERATURE },
-    });
-    const data = result.data as z.infer<typeof singleOutput> | z.infer<typeof mixedOutput>;
-    const raws = "chart" in data ? [data.chart] : [data.chart1, data.chart2];
-    const specs = raws.map((raw, i) => toSpec(kinds[i], raw));
-    problems = [...checkText(data.topic, data.description), ...validateVisuals(specs, options.subtype)];
-    if (problems.length === 0) {
-      return {
-        topic: data.topic.trim(),
-        description: data.description.trim(),
-        specs,
-        model: result.model,
-        repairs,
-      };
-    }
-    request = repairPrompt(prompt, data, problems);
-  }
-  throw new VisualRejectedError(problems);
+  const { value, model, repairs } = await generateWithRepairs(
+    {
+      system: GENERATOR_SYSTEM,
+      prompt,
+      jsonSchema: outputJsonSchema(kinds),
+      validator: kinds.length === 1 ? singleOutput : mixedOutput,
+      build: (reply) => {
+        const data = reply as z.infer<typeof singleOutput> | z.infer<typeof mixedOutput>;
+        const raws = "chart" in data ? [data.chart] : [data.chart1, data.chart2];
+        const specs = raws.map((raw, i) => toSpec(kinds[i], raw));
+        return {
+          value: { topic: data.topic.trim(), description: data.description.trim(), specs },
+          problems: [...checkText(data.topic, data.description), ...validateVisuals(specs, options.subtype)],
+        };
+      },
+    },
+    { ...deps, random },
+  );
+  return { ...value, model, repairs };
 }

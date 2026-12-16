@@ -69,6 +69,238 @@
     color: var(--color-text);
   }
 
+  /* ---------------------------------------------------------------------
+     Process diagrams (components/ProcessDiagram.tsx). Positions come from
+     lib/task1/process.ts; sizes here are SVG user units. Two drawings are
+     rendered; the container query shows the one that fits.
+     --------------------------------------------------------------------- */
+
+  .t1-visual {
+    container-type: inline-size;
+  }
+
+  .t1-process {
+    container-type: inline-size;
+  }
+
+  .t1-process__svg {
+    display: block;
+    width: 100%;
+    max-width: 36rem;
+    height: auto;
+    margin-inline: auto;
+  }
+
+  .t1-process__svg--two {
+    display: none;
+  }
+
+  @container (min-width: 30rem) {
+    .t1-process__svg--two {
+      display: block;
+    }
+
+    .t1-process__svg--one {
+      display: none;
+    }
+  }
+
+  .t1-process__box {
+    fill: var(--color-surface);
+    stroke: var(--color-border-strong);
+    stroke-width: 1.5;
+  }
+
+  .t1-process__badge {
+    fill: var(--color-accent);
+  }
+
+  .t1-process__num {
+    fill: var(--color-on-accent);
+    font-size: 13px;
+    font-weight: var(--weight-semibold);
+  }
+
+  .t1-process__label {
+    fill: var(--color-text);
+    font-size: 15px;
+    font-weight: var(--weight-semibold);
+  }
+
+  .t1-process__detail {
+    fill: var(--color-text-muted);
+    font-size: 12.5px;
+  }
+
+  .t1-process__arrow {
+    fill: none;
+    stroke: var(--color-text-muted);
+    stroke-width: 2;
+  }
+
+  .t1-process__head {
+    fill: var(--color-text-muted);
+  }
+
+  .t1-stage-list {
+    margin: var(--space-2) 0;
+    padding-inline-start: 1.5em;
+  }
+
+  /* ---------------------------------------------------------------------
+     Maps (components/MapView.tsx). Positions come from lib/task1/map.ts.
+     Line widths of roads and rivers are set on the element, from the layout.
+     --------------------------------------------------------------------- */
+
+  .t1-maps {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  @container (min-width: 52rem) {
+    .t1-maps {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  /* A grid item may shrink below the drawing's natural width. */
+  .t1-map {
+    min-width: 0;
+  }
+
+  .t1-map__label {
+    font-weight: var(--weight-semibold);
+    text-align: center;
+    margin-block-end: var(--space-1);
+  }
+
+  .t1-map__svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .t1-map__text-title {
+    font-size: var(--text-base);
+    margin-block: var(--space-3) var(--space-1);
+  }
+
+  .map-ground {
+    fill: var(--map-ground);
+  }
+
+  .map-frame {
+    fill: none;
+    stroke: var(--color-border-strong);
+    stroke-width: 1;
+  }
+
+  .map-water {
+    fill: var(--map-water);
+    stroke: var(--map-water-edge);
+    stroke-width: 1.5;
+  }
+
+  .map-river {
+    fill: none;
+    stroke: var(--map-water);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .map-road {
+    fill: none;
+    stroke: var(--map-road);
+    stroke-linejoin: round;
+  }
+
+  .map-road-centre {
+    fill: none;
+    stroke: var(--map-road-line);
+    stroke-dasharray: 6 5;
+  }
+
+  .map-building {
+    fill: var(--map-building);
+  }
+
+  .map-park {
+    fill: var(--map-park);
+    stroke: var(--map-park-edge);
+    stroke-width: 1.5;
+  }
+
+  .map-tree {
+    fill: var(--map-tree);
+    stroke: var(--map-tree-edge);
+    stroke-width: 1;
+  }
+
+  .map-farmland {
+    fill: var(--map-farmland);
+  }
+
+  .map-furrow {
+    fill: none;
+    stroke: var(--map-furrow);
+  }
+
+  .map-beach {
+    fill: var(--map-beach);
+    stroke: var(--map-beach-edge);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+  }
+
+  .map-bridge {
+    fill: var(--map-bridge);
+    stroke: var(--color-text);
+    stroke-width: 1;
+  }
+
+  .map-compass,
+  .map-compass__n {
+    fill: var(--color-text);
+  }
+
+  .map-compass__n {
+    font-size: 12px;
+    font-weight: var(--weight-semibold);
+  }
+
+  /* The halo keeps every label readable over any fill. */
+  .map-label {
+    fill: var(--color-text);
+    stroke: var(--map-ground);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+    font-size: 12px;
+    font-weight: var(--weight-semibold);
+  }
+
+  .map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+  }
+
+  .map-legend__item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .map-legend__swatch {
+    flex: none;
+    width: 28px;
+    height: 18px;
+  }
+
   /* The exam-booklet voice for the question. */
   .t1-question {
     display: flex;

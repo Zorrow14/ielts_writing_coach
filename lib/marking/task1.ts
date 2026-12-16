@@ -2,7 +2,7 @@
  * Task 1 marking (plan: "Marking engine").
  *
  *   markTask1   pass 0 (code checks), pass 1 (evidence against the stored
- *               charts), pass 2 (scoring, target-blind), then code's caps and
+ *               visual: chart figures, a stage list, or a map change list), pass 2 (scoring, target-blind), then code's caps and
  *               the task band. One HTTP request: /api/attempts/[id]/mark.
  *   coachTask1  pass 3 (coaching, target-aware). A second request,
  *               /api/attempts/[id]/coach, so neither runs into Vercel's 60 s.
@@ -39,7 +39,8 @@ import {
   type StoredClaimCheck,
   type StoredCriteria,
 } from "./shapes";
-import { formatValue, TASK1_MIN_WORDS, type ChartSpec, type KeyFeature } from "../task1/spec";
+import { TASK1_MIN_WORDS, type KeyFeature } from "../task1/spec";
+import { groundTruthText, visualGuidance, type VisualSpec } from "../task1/visual";
 
 type Generate = (options: Parameters<typeof generateJson>[0]) => Promise<JsonResult<unknown>>;
 
@@ -51,21 +52,6 @@ const COACHING_CONFIG = { temperature: 0.4 };
 // The data, as the marker sees it
 // ---------------------------------------------------------------------------
 
-/** The charts as plain text: every figure, with its unit. */
-export function dataText(specs: ChartSpec[]): string {
-  return specs
-    .map((spec, index) => {
-      const head = `Chart ${index + 1} (${spec.kind}): ${spec.title}. Unit: ${spec.unit}.`;
-      const rows = spec.series.map(
-        (s) =>
-          `${spec.seriesLabel} "${s.name}": ` +
-          s.values.map((v, i) => `${spec.categories[i]} = ${formatValue(v, spec.unit)}`).join("; "),
-      );
-      return [head, `${spec.categoryLabel}: ${spec.categories.join(", ")}.`, ...rows].join("\n");
-    })
-    .join("\n\n");
-}
-
 function featuresText(features: KeyFeature[]): string {
   return features.map((f) => `${f.id}: ${f.text}`).join("\n");
 }
@@ -75,27 +61,30 @@ function featuresText(features: KeyFeature[]): string {
 // ---------------------------------------------------------------------------
 
 export const EVIDENCE_SYSTEM = [
-  "You check an IELTS Academic Writing Task 1 response against the exact data it describes.",
+  "You check an IELTS Academic Writing Task 1 response against the exact visual it describes: charts or tables, a process diagram, or two maps.",
   "The data given to you is the ground truth. Judge only against it, never against general knowledge.",
-  "List every factual claim the essay makes about the data: figures, rankings, comparisons and trends (at most 40).",
+  "List every factual claim the essay makes about the visual (at most 40): for charts, figures, rankings, comparisons and trends; for a process, the stages, their order and what happens; for maps, the features, their places and the changes.",
   "Verdicts:",
-  "- correct: matches the data. Approximations are correct when reasonable (about, nearly, just over, roughly a third) and within about 5% of the true figure.",
-  "- wrong_figure: a number, share or ranking that does not match the data.",
-  "- wrong_trend: the direction or shape of a change is wrong (rose when it fell, peaked at the wrong time).",
-  "- unsupported: a claim the data cannot show (causes, predictions, figures not in the data).",
+  "- correct: matches the data. For a map, a place word is correct when it agrees with the compass position given (north-west is also north and west). Approximations are correct when reasonable (about, nearly, just over, roughly a third) and within about 5% of the true figure.",
+  "- wrong_figure: a wrong detail: a number, share or ranking; a stage that does not happen or is misdescribed; a feature that is misnamed, in the wrong place, or wrongly said to be added or removed.",
+  "- wrong_trend: a wrong direction or order: rose when it fell, peaked at the wrong time; stages in the wrong order; a map change described the wrong way round (enlarged when it was reduced, before when it was after).",
+  "- unsupported: a claim the data cannot show (causes, predictions, figures, stages or features not in the data).",
   "Quote each claim exactly as written. The explanation names the real figure or trend.",
-  "An overview is present when the essay has a sentence or two summarising the main trends or differences without listing detailed figures. Quote it exactly, or give an empty string.",
+  "An overview is present when the essay has a sentence or two summarising the main trends, differences, stages or changes without listing details. Quote it exactly, or give an empty string.",
   "For every key feature listed, say whether the essay covers it, quoting where.",
   "Reply with JSON only.",
 ].join("\n");
 
-export function evidencePrompt(question: string, specs: ChartSpec[], features: KeyFeature[], essay: string): string {
+export function evidencePrompt(question: string, specs: VisualSpec[], features: KeyFeature[], essay: string): string {
   return [
     "QUESTION:",
     question,
     "",
+    "VISUAL TYPE:",
+    visualGuidance(specs),
+    "",
     "DATA (ground truth):",
-    dataText(specs),
+    groundTruthText(specs),
     "",
     "KEY FEATURES (report each id):",
     featuresText(features),
@@ -175,7 +164,7 @@ export type MarkResult = {
 export async function markTask1(
   input: {
     question: string;
-    specs: ChartSpec[];
+    specs: VisualSpec[];
     keyFeatures: KeyFeature[];
     essay: string;
     timeLimitSec: number | null;
@@ -270,8 +259,8 @@ const longModelAnswerJsonSchema = {
 export const LENGTHEN_SYSTEM = [
   "You write IELTS Academic Writing Task 1 model answers.",
   `Rewrite the draft model answer below as a complete answer of about 230 words. It is too short now; it must end up well over ${MODEL_ANSWER_MIN_WORDS} words.`,
-  "Keep its level and style. Four paragraphs separated by blank lines: introduction (2 sentences), overview (2 sentences), and two detail paragraphs of 4 to 5 sentences each, comparing specific figures.",
-  "Add detail only from the data given, and get every figure right. Plain text only. Reply with JSON only.",
+  "Keep its level and style. Four paragraphs separated by blank lines: introduction (2 sentences), overview (2 sentences), and two detail paragraphs of 4 to 5 sentences each, reporting specific details as the visual type says.",
+  "Add detail only from the data given, and get every figure, stage and change right. Plain text only. Reply with JSON only.",
 ].join("\n");
 
 export const COACHING_SYSTEM = [
@@ -280,15 +269,15 @@ export const COACHING_SYSTEM = [
   "- topFixes: the three changes that would raise the score most, each one short imperative sentence.",
   "- corrections: up to 12 real errors. 'original' is copied exactly from the essay (a few words, not whole sentences).",
   "- paragraphRewrite: copy the weakest paragraph exactly, then rewrite it at the target band.",
-  "- vocabulary: up to 8 phrases useful for describing this kind of data, with meaning and an example.",
-  `- modelAnswer: about 220 words (well over ${MODEL_ANSWER_MIN_WORDS}) at the target band, in four paragraphs separated by blank lines: introduction (2 sentences), overview (2 sentences), and two detail paragraphs of 4 to 5 sentences each that compare specific figures. Use only figures from the data, and get every figure right.`,
+  "- vocabulary: up to 8 phrases useful for describing this kind of visual, with meaning and an example.",
+  `- modelAnswer: about 220 words (well over ${MODEL_ANSWER_MIN_WORDS}) at the target band, in four paragraphs separated by blank lines: introduction (2 sentences), overview (2 sentences), and two detail paragraphs of 4 to 5 sentences each that report specific details as the visual type says. Use only details from the data, and get every figure, stage and change right.`,
   "Plain text only, no markdown. Reply with JSON only.",
 ].join("\n");
 
 export function coachingPrompt(options: {
   targetBand: string;
   question: string;
-  specs: ChartSpec[];
+  specs: VisualSpec[];
   essay: string;
   criteria: StoredCriteria;
 }): string {
@@ -303,8 +292,11 @@ export function coachingPrompt(options: {
     "QUESTION:",
     options.question,
     "",
+    "VISUAL TYPE:",
+    visualGuidance(options.specs),
+    "",
     "DATA (ground truth for the model answer):",
-    dataText(options.specs),
+    groundTruthText(options.specs),
     "",
     "ESSAY:",
     options.essay,
@@ -331,7 +323,7 @@ export async function coachTask1(
   input: {
     targetBand: string;
     question: string;
-    specs: ChartSpec[];
+    specs: VisualSpec[];
     essay: string;
     criteria: StoredCriteria;
   },
@@ -354,8 +346,10 @@ export async function coachTask1(
         prompt: [
           `TARGET BAND: ${input.targetBand}`,
           "",
+          visualGuidance(input.specs),
+          "",
           "DATA:",
-          dataText(input.specs),
+          groundTruthText(input.specs),
           "",
           "DRAFT MODEL ANSWER:",
           coaching.modelAnswer,
