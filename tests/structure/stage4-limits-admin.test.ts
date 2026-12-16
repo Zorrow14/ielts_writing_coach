@@ -77,11 +77,14 @@ function parenArgs(source: string, open: number): string {
 
 /**
  * Every route that spends Gemini quota, with the usage kind it must claim.
- * Phase 1 has none; add each one as it is built, for example
- * { file: "app/api/prompts/route.ts", handler: "POST", quota: "visual" } and
- * the marking route with quota "mark".
+ * Add each new one here. (/api/attempts/[id]/coach calls Gemini without a
+ * claim of its own: it runs once per evaluation, which the mark route paid
+ * for; tests/structure/writing-routes.test.ts pins that.)
  */
-const GEMINI_ROUTES: Array<{ file: string; handler: string; quota: "mark" | "visual" | "extract" }> = [];
+const GEMINI_ROUTES: Array<{ file: string; handler: string; quota: "mark" | "visual" | "extract" }> = [
+  { file: "app/api/prompts/route.ts", handler: "POST", quota: "visual" },
+  { file: "app/api/attempts/[id]/mark/route.ts", handler: "POST", quota: "mark" },
+];
 
 describe("Gemini routes: the session check precedes every cap and Gemini call", () => {
   for (const { file, handler, quota } of GEMINI_ROUTES) {

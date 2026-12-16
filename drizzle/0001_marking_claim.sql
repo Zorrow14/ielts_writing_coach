@@ -1,0 +1,1 @@
+ALTER TABLE "attempts" ADD COLUMN "marking_started_at" timestamp with time zone;

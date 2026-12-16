@@ -1,4 +1,7 @@
+import Link from "next/link";
 import { SessionUnavailableError, requirePageUser } from "@/lib/auth/session";
+import { recentAttempts, type RecentAttempt } from "@/lib/db/writing";
+import { formatBand } from "@/lib/marking/bands";
 import FirstRunNotice from "@/components/FirstRunNotice";
 import Icon, { type IconName } from "@/components/Icon";
 import { firstRunNoticeNeeded } from "@/lib/auth/first-run";
@@ -9,14 +12,29 @@ import { signOutAction } from "./actions";
 /**
  * Dashboard (plan: "Pages and user flow", `/`).
  *
- * Phase 1 shows the frame only: today's usage against the daily limits, an
- * empty "latest bands" panel, and the three ways in. The ways in are not links
- * yet: Task 1 arrives in Phase 2, Task 2 and the full test in Phase 4.
+ * Today's usage against the daily limits, the latest Task 1 results, and the
+ * three ways in. Task 1 is live (Phase 2); Task 2 and the full test arrive in
+ * Phase 4.
  *
  * If the database is unreachable the page still renders, without the numbers.
  */
 
 type Usage = Awaited<ReturnType<typeof usageToday>>;
+
+async function loadRecent(id: string | undefined): Promise<RecentAttempt[] | null> {
+  try {
+    return id ? await recentAttempts(id) : [];
+  } catch {
+    return null;
+  }
+}
+
+const STATUS_LABEL: Record<RecentAttempt["status"], string> = {
+  drafting: "Draft",
+  submitted: "Waiting to be marked",
+  marked: "Marked",
+  failed: "Marking failed",
+};
 
 async function loadUsage(id: string | undefined): Promise<Usage | null> {
   try {
@@ -53,6 +71,8 @@ const TASKS: ReadonlyArray<{
   title: string;
   blurb: string;
   length: string;
+  /** Set once the task is built; otherwise the phase it arrives in. */
+  href?: string;
   arrives: string;
 }> = [
   {
@@ -61,6 +81,7 @@ const TASKS: ReadonlyArray<{
     title: "New Task 1",
     blurb: "Describe a chart, table, process or map. At least 150 words.",
     length: "20 minutes",
+    href: "/new/task1",
     arrives: "Phase 2",
   },
   {
@@ -96,7 +117,7 @@ export default async function Home() {
   } catch (error) {
     if (!(error instanceof SessionUnavailableError)) throw error;
   }
-  const usage = await loadUsage(userId);
+  const [usage, recent] = await Promise.all([loadUsage(userId), loadRecent(userId)]);
   const showNotice = userId ? await firstRunNoticeNeeded(userId) : false;
   const now = new Date();
 
@@ -144,10 +165,37 @@ export default async function Home() {
           <h2 id="bands-title" className="home__card-title">
             Latest bands
           </h2>
-          <p className="muted">
-            No marked essays yet. Your latest band for each criterion will
-            show here after your first marked essay.
-          </p>
+          {recent === null ? (
+            <p className="muted">Results could not be loaded just now.</p>
+          ) : recent.length === 0 ? (
+            <p className="muted">
+              No marked essays yet. Your latest Task 1 results will show here
+              after your first marked essay.
+            </p>
+          ) : (
+            <ul className="history" role="list">
+              {recent.map((a) => (
+                <li key={a.id}>
+                  <Link href={a.status === "drafting" ? `/write/${a.id}` : `/results/${a.id}`}>
+                    {a.topic ?? "Task 1"}
+                  </Link>
+                  <span className="history__scores">
+                    {a.taskBand !== null ? (
+                      <>
+                        <strong>{formatBand(a.taskBand)}</strong>
+                        <span className="estimate-note">AI estimate</span>
+                      </>
+                    ) : (
+                      <span className="muted">{STATUS_LABEL[a.status]}</span>
+                    )}
+                    <span className="history__meta">
+                      {a.subtype} · {TODAY.format(a.createdAt)}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
 
@@ -156,6 +204,18 @@ export default async function Home() {
         <ul className="part-list" role="list">
           {TASKS.map((task) => (
             <li key={task.key}>
+              {task.href ? (
+                <Link href={task.href} className="card card--link part-card">
+                  <span className="part-card__number" aria-hidden="true">
+                    <Icon name={task.icon} />
+                  </span>
+                  <span className="part-card__text">
+                    <span className="part-card__title">{task.title}</span>
+                    <span className="muted">{task.blurb}</span>
+                  </span>
+                  <span className="part-card__length muted">{task.length}</span>
+                </Link>
+              ) : (
               <div className="card part-card" aria-disabled="true">
                 <span className="part-card__number" aria-hidden="true">
                   <Icon name={task.icon} />
@@ -170,6 +230,7 @@ export default async function Home() {
                   <span className="badge">Coming in {task.arrives}</span>
                 </span>
               </div>
+              )}
             </li>
           ))}
         </ul>

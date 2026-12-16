@@ -53,6 +53,16 @@
     --color-overlay: #1c1b1966;
     --shadow-color: #1c1b19;
 
+    /* Task 1 chart series, in order. Each is at least 3:1 against the
+       surface (WCAG 1.4.11); series are never told apart by colour alone:
+       lines also differ in dash, and every chart has a data table. */
+    --chart-1: #1f4e79;
+    --chart-2: #b35c00;
+    --chart-3: #2e7d5b;
+    --chart-4: #8e3b8a;
+    --chart-5: #a1272d;
+    --chart-6: #4a5a6a;
+
     /* --- Typography --------------------------------------------------- */
     --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI",
       sans-serif;
@@ -158,6 +168,12 @@
     --color-warning-soft: #3a2e13;
     --color-overlay: #000000a6;
     --shadow-color: #000000;
+    --chart-1: #8db9e8;
+    --chart-2: #f0a35e;
+    --chart-3: #7dd3a0;
+    --chart-4: #d49be0;
+    --chart-5: #f28b82;
+    --chart-6: #b5c0cc;
   }
 
   /* --- Colour: dark, following the system ------------------------------
@@ -184,6 +200,12 @@
       --color-warning-soft: #3a2e13;
       --color-overlay: #000000a6;
       --shadow-color: #000000;
+      --chart-1: #8db9e8;
+      --chart-2: #f0a35e;
+      --chart-3: #7dd3a0;
+      --chart-4: #d49be0;
+      --chart-5: #f28b82;
+      --chart-6: #b5c0cc;
     }
   }
 

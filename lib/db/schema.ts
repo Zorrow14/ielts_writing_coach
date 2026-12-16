@@ -379,6 +379,12 @@ export const attempts = pgTable(
       .notNull()
       .defaultNow(),
     submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    /**
+     * Set while a marking request holds this attempt, so two clicks (or two
+     * tabs) cannot both spend a marking. A claim older than the marking
+     * timeout is treated as abandoned. Cleared when marking ends.
+     */
+    markingStartedAt: timestamp("marking_started_at", { withTimezone: true }),
   },
   (t) => [
     index("attempts_user_created_idx").on(t.userId, t.createdAt),

@@ -11,11 +11,14 @@ import { describe, it } from "node:test";
 const ROOT = process.cwd();
 
 /**
- * Client components that call an API and show its failure. None exist in
- * Phase 1; add each one here as it is built (the Task 1 generator, the editor's
- * autosave and submit, the results page).
+ * Client components that call an API and show its failure. Add each new one
+ * here as it is built.
  */
-const API_ERROR_SITES: ReadonlyArray<readonly string[]> = [];
+const API_ERROR_SITES: ReadonlyArray<readonly string[]> = [
+  ["components", "Task1Generator.tsx"],
+  ["components", "Task1Editor.tsx"],
+  ["components", "MarkingRunner.tsx"],
+];
 
 describe("error references are shown where API errors are", () => {
   for (const parts of API_ERROR_SITES) {

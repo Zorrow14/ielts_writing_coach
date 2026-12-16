@@ -73,6 +73,9 @@ export class GeminiCallError extends Error {
 /** How long to wait for one Gemini call before giving up. */
 export const GEMINI_TIMEOUT_MS = 55_000;
 
+/** Pause before the one retry of an overloaded call. */
+export const OVERLOAD_RETRY_DELAY_MS = 2_000;
+
 /** Temperature for marking and validation passes: a mark wants no creativity. */
 export const LOW_TEMPERATURE = 0.2;
 
@@ -231,6 +234,9 @@ export async function generateJson<T extends z.ZodTypeAny>(options: {
       const error = classifyGeminiError(cause);
       if (!error.retryable || attempt === 2) throw error;
       lastProblem = error.message;
+      // An overloaded model often recovers within a second or two; an
+      // immediate retry usually meets the same overload.
+      await new Promise((resolve) => setTimeout(resolve, OVERLOAD_RETRY_DELAY_MS));
       continue;
     }
 

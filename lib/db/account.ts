@@ -217,7 +217,10 @@ export const EXCLUDED_COLUMNS: Readonly<
     providerAccountId: "The provider's identifier for the user; an identifier, not content.",
   },
   prompts: { userId: "The exporting user." },
-  attempts: { userId: "The exporting user." },
+  attempts: {
+    userId: "The exporting user.",
+    markingStartedAt: "Transient lock while a marking runs, not content.",
+  },
   evaluations: { userId: "The exporting user." },
   mistakes: { userId: "The exporting user." },
   vocab_notebook: { userId: "The exporting user." },

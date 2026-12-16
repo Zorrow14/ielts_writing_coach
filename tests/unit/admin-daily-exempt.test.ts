@@ -82,9 +82,8 @@ describe("lib/rate-limit.ts: the admin exemption", () => {
 });
 
 describe("routes reply with the marker, never a raw used/cap", () => {
-  // Phase 1 has no Gemini routes yet. Add each one here as it lands
-  // (Phase 2: visuals, Phase 3: marking).
-  const files: string[] = [];
+  // Every route that claims a daily allowance. Add each new one here.
+  const files: string[] = ["app/api/prompts/route.ts", "app/api/attempts/[id]/mark/route.ts"];
   for (const file of files) {
     it(file, () => {
       const code = noComments(read(file));
