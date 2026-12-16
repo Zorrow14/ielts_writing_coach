@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SessionUnavailableError, requirePageUser } from "@/lib/auth/session";
 import { recentAttempts, type RecentAttempt } from "@/lib/db/writing";
 import { formatBand } from "@/lib/marking/bands";
+import { isTask2Type, TASK2_TYPE_NAME } from "@/lib/task2/spec";
 import FirstRunNotice from "@/components/FirstRunNotice";
 import Icon, { type IconName } from "@/components/Icon";
 import { firstRunNoticeNeeded } from "@/lib/auth/first-run";
@@ -12,9 +13,9 @@ import { signOutAction } from "./actions";
 /**
  * Dashboard (plan: "Pages and user flow", `/`).
  *
- * Today's usage against the daily limits, the latest Task 1 results, and the
- * three ways in. Task 1 is live (Phase 2); Task 2 and the full test arrive in
- * Phase 4.
+ * Today's usage against the daily limits, the latest results (Task 1 and
+ * Task 2), and the three ways in: Task 1 (Phase 2 and 3), Task 2 and the full
+ * test (Phase 4).
  *
  * If the database is unreachable the page still renders, without the numbers.
  */
@@ -90,6 +91,7 @@ const TASKS: ReadonlyArray<{
     title: "New Task 2",
     blurb: "Write an essay in response to a question. At least 250 words.",
     length: "40 minutes",
+    href: "/new/task2",
     arrives: "Phase 4",
   },
   {
@@ -98,6 +100,7 @@ const TASKS: ReadonlyArray<{
     title: "Full test",
     blurb: "Task 1 and Task 2 under one clock, with an overall Writing band.",
     length: "60 minutes",
+    href: "/new/test",
     arrives: "Phase 4",
   },
 ];
@@ -169,15 +172,15 @@ export default async function Home() {
             <p className="muted">Results could not be loaded just now.</p>
           ) : recent.length === 0 ? (
             <p className="muted">
-              No marked essays yet. Your latest Task 1 results will show here
-              after your first marked essay.
+              No marked essays yet. Your latest results will show here after
+              your first marked essay.
             </p>
           ) : (
             <ul className="history" role="list">
               {recent.map((a) => (
                 <li key={a.id}>
                   <Link href={a.status === "drafting" ? `/write/${a.id}` : `/results/${a.id}`}>
-                    {a.topic ?? "Task 1"}
+                    {a.topic ?? (a.taskType === "task2" ? "Task 2" : "Task 1")}
                   </Link>
                   <span className="history__scores">
                     {a.taskBand !== null ? (
@@ -189,7 +192,9 @@ export default async function Home() {
                       <span className="muted">{STATUS_LABEL[a.status]}</span>
                     )}
                     <span className="history__meta">
-                      {a.subtype} · {TODAY.format(a.createdAt)}
+                      {a.taskType === "task2" ? "Task 2" : "Task 1"} ·{" "}
+                      {isTask2Type(a.subtype) ? TASK2_TYPE_NAME[a.subtype].replace(/ essay$/, "") : a.subtype} ·{" "}
+                      {TODAY.format(a.createdAt)}
                     </span>
                   </span>
                 </li>

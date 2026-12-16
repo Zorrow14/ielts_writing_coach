@@ -1,6 +1,7 @@
 /**
  * POST /api/attempts/[id]/mark: passes 0 to 2 of the marking engine (code
- * checks, evidence against the stored charts, target-blind scoring), then
+ * checks, evidence against the stored visual for Task 1 or the question's
+ * parts checklist for Task 2, target-blind scoring), then
  * code's caps and the task band. Coaching (pass 3) is /coach, a second
  * request, so neither runs into the 60 s function limit.
  *
@@ -14,6 +15,7 @@ import { dbCall, databaseFailure } from "@/lib/db-guard";
 import { claimMarking, getAttempt, getPrompt, releaseMarking, saveEvaluation } from "@/lib/db/writing";
 import { RequestLog, errorResponse } from "@/lib/log";
 import { markTask1 } from "@/lib/marking/task1";
+import { markTask2 } from "@/lib/marking/task2";
 import { clientUsage, consumeDailyAllowance } from "@/lib/rate-limit";
 import { geminiFailure, isUuid, notFound } from "@/lib/route-helpers";
 
@@ -62,14 +64,24 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       return errorResponse(log, 429, allowance.message, { errorKind: `quota_${allowance.limit}` });
     }
 
-    const result = await markTask1({
-      question: prompt.questionText,
-      specs: prompt.specs,
-      keyFeatures: prompt.answerKey.keyFeatures ?? [],
-      essay: attempt.finalText,
-      timeLimitSec: attempt.timeLimitSec,
-      timeUsedSec: attempt.timeUsedSec,
-    });
+    const result =
+      prompt.taskType === "task2"
+        ? await markTask2({
+            question: prompt.questionText,
+            parts: prompt.answerKey.parts ?? [],
+            positionRequired: prompt.answerKey.positionRequired ?? false,
+            essay: attempt.finalText,
+            timeLimitSec: attempt.timeLimitSec,
+            timeUsedSec: attempt.timeUsedSec,
+          })
+        : await markTask1({
+            question: prompt.questionText,
+            specs: prompt.specs,
+            keyFeatures: prompt.answerKey.keyFeatures ?? [],
+            essay: attempt.finalText,
+            timeLimitSec: attempt.timeLimitSec,
+            timeUsedSec: attempt.timeUsedSec,
+          });
 
     const evaluationId = await dbCall("saveEvaluation", () =>
       saveEvaluation(userId, id, {
@@ -82,7 +94,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       }),
     );
     claimed = null;
-    log.note("marked", { taskBand: result.taskBand, caps: result.capsApplied.length });
+    log.note("marked", { task: prompt.taskType, taskBand: result.taskBand, caps: result.capsApplied.length });
 
     return log.finish(
       Response.json({ status: "marked", evaluationId, taskBand: result.taskBand, usage: clientUsage(allowance) }),

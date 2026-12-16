@@ -16,8 +16,12 @@ const ROOT = process.cwd();
  */
 const API_ERROR_SITES: ReadonlyArray<readonly string[]> = [
   ["components", "Task1Generator.tsx"],
-  ["components", "Task1Editor.tsx"],
+  ["components", "WritingEditor.tsx"],
   ["components", "MarkingRunner.tsx"],
+  ["components", "Task2Generator.tsx"],
+  ["components", "FullTestStarter.tsx"],
+  ["components", "FullTestWriter.tsx"],
+  ["components", "FinishTest.tsx"],
 ];
 
 describe("error references are shown where API errors are", () => {

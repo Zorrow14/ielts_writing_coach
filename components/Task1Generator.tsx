@@ -5,8 +5,8 @@
  * (chart, table, mixed, process or map) and an optional topic, generate, look
  * at the visual, then start writing in practice or exam mode. "Regenerate"
  * replaces a bad visual with a new one of the same type and topic. Every
- * generation spends one "new visual" from its own daily allowance, shown
- * here; after each request the page refreshes so the count is the server's.
+ * generation spends one "new prompt" from the daily allowance it shares with
+ * Task 2 questions, shown here; after each request the page refreshes so the count is the server's.
  */
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -14,6 +14,7 @@ import ErrorReference from "./ErrorReference";
 import SegmentedField from "./SegmentedField";
 import Task1Visual from "./Task1Visual";
 import { referenceFrom } from "@/lib/error-reference";
+import type { PromptAllowance } from "@/lib/prompt-allowance";
 import type { Task1Subtype, VisualSpec } from "@/lib/task1/visual";
 
 const TYPES = [
@@ -36,8 +37,8 @@ function messageFrom(body: unknown, fallback: string): string {
   return typeof error === "string" && error.trim() !== "" ? error : fallback;
 }
 
-/** Today's new-visual allowance: a count, "admin" (no daily limit), or null when it could not be loaded. */
-export type VisualAllowance = { used: number; cap: number } | "admin" | null;
+/** Today's new-prompt allowance: a count, "admin" (no daily limit), or null when it could not be loaded. */
+export type VisualAllowance = PromptAllowance;
 
 export default function Task1Generator({ visuals }: { visuals: VisualAllowance }) {
   const router = useRouter();
@@ -142,10 +143,11 @@ export default function Task1Generator({ visuals }: { visuals: VisualAllowance }
           ) : null}
         </div>
         {visuals === "admin" ? (
-          <p className="muted">No daily limit on new visuals (admin).</p>
+          <p className="muted">No daily limit on new prompts (admin).</p>
         ) : visuals ? (
           <p className="muted">
-            {left} of {visuals.cap} new visuals left today. The limit resets at midnight UTC.
+            {left} of {visuals.cap} new prompts left today, shared by Task 1 visuals and Task 2 questions. The limit
+            resets at midnight UTC.
           </p>
         ) : null}
       </form>

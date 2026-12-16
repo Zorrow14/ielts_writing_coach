@@ -21,6 +21,19 @@ export const CRITERION_LABEL: Readonly<Record<Criterion, string>> = {
   grammatical_range_accuracy: "Grammatical Range and Accuracy",
 };
 
+/**
+ * Task 2 calls its first criterion Task Response. The stored key stays
+ * `task_achievement` for both tasks, so criteria have one shape everywhere.
+ */
+export const TASK2_CRITERION_LABEL: Readonly<Record<Criterion, string>> = {
+  ...CRITERION_LABEL,
+  task_achievement: "Task Response",
+};
+
+export function criterionLabels(task: "task1" | "task2"): Readonly<Record<Criterion, string>> {
+  return task === "task2" ? TASK2_CRITERION_LABEL : CRITERION_LABEL;
+}
+
 export function countWords(text: string): number {
   const trimmed = text.trim();
   return trimmed ? trimmed.split(/\s+/).length : 0;
@@ -49,7 +62,10 @@ export function taskBand(bands: Readonly<Record<Criterion, number>>): number {
   return roundHalfBand(sum / CRITERIA.length);
 }
 
-/** Writing band = (Task 1 + 2 x Task 2) / 3, rounded the same way (Phase 4). */
+/**
+ * Writing band = (Task 1 + 2 x Task 2) / 3, rounded the same way (plan:
+ * "Marking engine"). Task 2 counts twice as much as Task 1.
+ */
 export function writingBand(task1: number, task2: number): number {
   return roundHalfBand((task1 + 2 * task2) / 3);
 }
@@ -112,6 +128,38 @@ export function applyCaps(
       message: `Task Achievement capped at ${NO_OVERVIEW_TA_CAP}: no clear overview was found, and the band 5 descriptor describes a response with no clear overview.`,
     });
     out.task_achievement = NO_OVERVIEW_TA_CAP;
+  }
+  return { bands: out, caps };
+}
+
+/**
+ * The Task Response ceiling for Task 2. The band 5 descriptor reads "the main
+ * parts of the prompt are incompletely addressed" and "a position is
+ * expressed", so a response that leaves a part of the question unanswered, or
+ * gives no position when the question asks for one, cannot go above 5.
+ */
+export const TASK2_TR_CAP = 5;
+
+export function applyTask2Caps(
+  bands: Readonly<Record<Criterion, number>>,
+  facts: { partsMissed: string[]; positionRequired: boolean; positionPresent: boolean },
+): { bands: Record<Criterion, number>; caps: CapApplied[] } {
+  const out = { ...bands };
+  const caps: CapApplied[] = [];
+  if (facts.partsMissed.length > 0 && out.task_achievement > TASK2_TR_CAP) {
+    const which = facts.partsMissed.length === 1 ? "one part of the question was" : `${facts.partsMissed.length} parts of the question were`;
+    caps.push({
+      code: "tr_part_missing",
+      message: `Task Response capped at ${TASK2_TR_CAP}: ${which} not answered, and the band 5 descriptor describes the main parts of the prompt as incompletely addressed.`,
+    });
+    out.task_achievement = TASK2_TR_CAP;
+  }
+  if (facts.positionRequired && !facts.positionPresent && out.task_achievement > TASK2_TR_CAP) {
+    caps.push({
+      code: "tr_no_position",
+      message: `Task Response capped at ${TASK2_TR_CAP}: the question asks for your view and no clear position was found.`,
+    });
+    out.task_achievement = TASK2_TR_CAP;
   }
   return { bands: out, caps };
 }

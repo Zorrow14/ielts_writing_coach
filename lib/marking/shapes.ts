@@ -11,6 +11,7 @@
 import * as z from "zod";
 import { CRITERIA, type CapApplied, type CodeChecks, type Criterion } from "./bands";
 import type { KeyFeature } from "../task1/spec";
+import type { Task2Part } from "../task2/spec";
 
 export const MISTAKE_CATEGORIES = [
   "article",
@@ -90,6 +91,65 @@ export const evidenceJsonSchema = {
     },
   },
   required: ["claims", "overview", "keyFeatures"],
+} as const;
+
+/**
+ * Task 2's pass 1: the position, the main ideas, and how fully each part of
+ * the question is answered. There is no data to check claims against; the
+ * parts checklist (prompts.answer_key) is the ground truth instead.
+ */
+export const PART_COVERAGE = ["full", "partial", "none"] as const;
+export type PartCoverage = (typeof PART_COVERAGE)[number];
+
+export const task2EvidenceOutput = z.object({
+  position: z.object({ present: z.boolean(), quote: z.string(), summary: z.string() }),
+  mainIdeas: z
+    .array(z.object({ idea: z.string().min(1), quote: z.string(), developed: z.boolean() }))
+    .max(10),
+  parts: z.array(z.object({ id: z.string(), coverage: z.enum(PART_COVERAGE), quote: z.string(), comment: z.string() })),
+});
+export type Task2EvidenceOutput = z.infer<typeof task2EvidenceOutput>;
+
+export const task2EvidenceJsonSchema = {
+  type: "object",
+  properties: {
+    position: {
+      type: "object",
+      properties: {
+        present: { type: "boolean", description: "True when the essay states a clear position on the question." },
+        quote: { type: "string", description: "The sentence stating the position, quoted exactly, or an empty string." },
+        summary: { type: "string", description: "The position in a few words, or an empty string." },
+      },
+      required: ["present", "quote", "summary"],
+    },
+    mainIdeas: {
+      type: "array",
+      maxItems: 8,
+      items: {
+        type: "object",
+        properties: {
+          idea: { type: "string", description: "The idea in a few words." },
+          quote: { type: "string", description: "Where it is made, quoted exactly." },
+          developed: { type: "boolean", description: "True when it is explained and supported, not just stated." },
+        },
+        required: ["idea", "quote", "developed"],
+      },
+    },
+    parts: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          coverage: { type: "string", enum: [...PART_COVERAGE] },
+          quote: { type: "string", description: "Where the essay answers it, quoted exactly, or an empty string." },
+          comment: { type: "string", description: "One line on how well it is answered." },
+        },
+        required: ["id", "coverage", "quote", "comment"],
+      },
+    },
+  },
+  required: ["position", "mainIdeas", "parts"],
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -211,6 +271,26 @@ export type StoredClaimCheck = {
   /** Every key feature from the answer key, with the marker's coverage. */
   keyFeatures: Array<KeyFeature & { covered: boolean; quote: string }>;
 };
+
+/**
+ * What evaluations.claim_check holds for Task 2. `kind` tells it apart from a
+ * Task 1 check (Task 1 rows, stored before Task 2 existed, carry no kind).
+ */
+export type StoredTask2Check = {
+  kind: "task2";
+  codeChecks: CodeChecks;
+  position: Task2EvidenceOutput["position"];
+  positionRequired: boolean;
+  mainIdeas: Task2EvidenceOutput["mainIdeas"];
+  /** Every part from the answer key, with the marker's coverage. */
+  parts: Array<Task2Part & { coverage: PartCoverage; quote: string; comment: string }>;
+};
+
+export type StoredEvidence = StoredClaimCheck | StoredTask2Check;
+
+export function isTask2Check(check: StoredEvidence): check is StoredTask2Check {
+  return (check as { kind?: unknown }).kind === "task2";
+}
 
 export type StoredCriterion = {
   /** After code's caps. */

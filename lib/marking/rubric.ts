@@ -1,5 +1,5 @@
 /**
- * The Task 1 marking rubric, versioned (plan: "Marking engine", pass 2).
+ * The marking rubrics, versioned (plan: "Marking engine", pass 2).
  *
  * A compact paraphrase, written per band, of the public IELTS Writing band
  * descriptors (Task 1, May 2023 revision):
@@ -59,9 +59,36 @@ export const TASK1_RUBRIC: Readonly<Record<Criterion, readonly string[]>> = {
   ],
 };
 
+/**
+ * Task 2 (Phase 4). Task Response replaces Task Achievement; the public
+ * descriptors word Coherence and Cohesion, Lexical Resource and Grammatical
+ * Range and Accuracy the same way for both tasks, so those lines are shared.
+ * The stored key stays `task_achievement` for both tasks (one criteria
+ * shape); only the label differs (lib/marking/bands.ts, criterionLabels).
+ */
+export const TASK2_RUBRIC_VERSION = "task2-academic-2026-12-16";
+
+export const TASK2_RUBRIC: Readonly<Record<Criterion, readonly string[]>> = {
+  ...TASK1_RUBRIC,
+  task_achievement: [
+    "9: The prompt is appropriately addressed and explored in depth. A clear, fully developed position directly answers the question(s). Ideas relevant, fully extended and well supported; lapses in content or support extremely rare.",
+    "8: The prompt is appropriately and sufficiently addressed. A clear, well-developed position in response to the question(s). Ideas relevant, well extended and supported; occasional omissions or lapses in content.",
+    "7: The main parts of the prompt are appropriately addressed. A clear and developed position. Main ideas extended and supported, but a tendency to over-generalise or a lack of focus and precision in supporting ideas.",
+    "6: The main parts of the prompt are addressed, though some more fully than others. Appropriate format. A relevant position is presented, but conclusions may be unclear, unjustified or repetitive. Main ideas relevant, but some insufficiently developed or unclear; some support less relevant or inadequate.",
+    "5: The main parts of the prompt are incompletely addressed. Format may be inappropriate in places. A position is expressed but its development is not always clear. Some main ideas, but limited and not sufficiently developed, and/or irrelevant detail; some repetition.",
+    "4: The prompt is tackled minimally, or the answer is tangential, possibly from misunderstanding. A position is discernible but the reader must look for it. Main ideas hard to identify and may lack relevance, clarity or support; large parts may be repetitive.",
+    "3: No part of the prompt is adequately addressed, or it is misunderstood. No relevant position, and/or little direct response to the question(s). Few ideas, possibly irrelevant or undeveloped.",
+    "2: Content barely related to the prompt. No position can be identified; glimpses of one or two ideas without development.",
+    "1: Content wholly unrelated to the prompt, or 20 words or fewer.",
+  ],
+};
+
 /** The rubric as one block of text for the scoring prompt. */
-export function rubricText(labels: Readonly<Record<Criterion, string>>): string {
-  return (Object.keys(TASK1_RUBRIC) as Criterion[])
-    .map((c) => `${labels[c]} (${c}):\n${TASK1_RUBRIC[c].map((line) => `  ${line}`).join("\n")}`)
+export function rubricText(
+  labels: Readonly<Record<Criterion, string>>,
+  rubric: Readonly<Record<Criterion, readonly string[]>> = TASK1_RUBRIC,
+): string {
+  return (Object.keys(rubric) as Criterion[])
+    .map((c) => `${labels[c]} (${c}):\n${rubric[c].map((line) => `  ${line}`).join("\n")}`)
     .join("\n\n");
 }

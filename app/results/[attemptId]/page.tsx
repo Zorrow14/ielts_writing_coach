@@ -1,8 +1,10 @@
 /**
  * Results (plan: "Pages and user flow", /results/[attemptId]). Server-rendered
- * from the database: the task band and four criteria, the claim check against
- * the visual (chart figures, a stage list, or a map's computed change list),
- * the overview and key features, then the coaching. MarkingRunner
+ * from the database: the task band and four criteria, then for Task 1 the
+ * claim check against the visual (chart figures, a stage list, or a map's
+ * computed change list) with the overview and key features, or for Task 2 the
+ * position and how fully each part of the question is answered; then the
+ * coaching. MarkingRunner
  * triggers whichever step is still missing and refreshes this page.
  *
  * Every score here is labelled an AI estimate.
@@ -12,13 +14,23 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import MarkingRunner from "@/components/MarkingRunner";
 import Task1Visual from "@/components/Task1Visual";
+import Task2Question from "@/components/Task2Question";
 import { requirePageUser } from "@/lib/auth/session";
+import { fullTestForAttempt } from "@/lib/db/full-tests";
 import { getAttempt, getPrompt, latestEvaluation, type EvaluationView } from "@/lib/db/writing";
 import { annotate } from "@/lib/marking/annotate";
-import { CRITERIA, CRITERION_LABEL, formatBand } from "@/lib/marking/bands";
-import type { ClaimVerdict, CoachingOutput } from "@/lib/marking/shapes";
+import { CRITERIA, criterionLabels, formatBand, type CodeChecks } from "@/lib/marking/bands";
+import {
+  isTask2Check,
+  type ClaimVerdict,
+  type CoachingOutput,
+  type PartCoverage,
+  type StoredClaimCheck,
+  type StoredTask2Check,
+} from "@/lib/marking/shapes";
 import { isUuid } from "@/lib/route-helpers";
 import { isChart, visualName, type VisualSpec } from "@/lib/task1/visual";
+import { isTask2Type, TASK2_TYPE_NAME } from "@/lib/task2/spec";
 
 export const metadata: Metadata = { title: "Results | IELTS Writing Coach" };
 
@@ -79,13 +91,17 @@ function minutes(seconds: number | null): string {
   return `${m} min ${String(s).padStart(2, "0")} s`;
 }
 
-function Scores({ evaluation }: { evaluation: EvaluationView }) {
+type TaskKey = "task1" | "task2";
+const TASK_LABEL: Record<TaskKey, string> = { task1: "Task 1", task2: "Task 2" };
+
+function Scores({ evaluation, task }: { evaluation: EvaluationView; task: TaskKey }) {
   const { criteria, capsApplied } = evaluation;
+  const labels = criterionLabels(task);
   return (
     <>
       <section className="card result__hero" aria-labelledby="band-title">
         <h2 id="band-title" className="result__label">
-          Task 1 band
+          {TASK_LABEL[task]} band
         </h2>
         <p className="result__band">{formatBand(evaluation.taskBand)}</p>
         <p className="estimate-note">AI estimate, not an official IELTS band</p>
@@ -110,7 +126,7 @@ function Scores({ evaluation }: { evaluation: EvaluationView }) {
             return (
               <li key={c} className="card criterion">
                 <div className="criterion__head">
-                  <h3>{CRITERION_LABEL[c]}</h3>
+                  <h3>{labels[c]}</h3>
                   <span className="criterion__band">{formatBand(item.band)}</span>
                 </div>
                 {item.modelBand !== item.band ? (
@@ -135,12 +151,8 @@ function Scores({ evaluation }: { evaluation: EvaluationView }) {
   );
 }
 
-function ClaimCheck({ evaluation, specs }: { evaluation: EvaluationView; specs: VisualSpec[] }) {
-  const VERDICT = verdictWords(specs);
-  const { codeChecks, claims, overview, keyFeatures } = evaluation.claimCheck;
-  const wrong = claims.filter((c) => c.verdict !== "correct").length;
+function LengthAndTime({ codeChecks }: { codeChecks: CodeChecks }) {
   return (
-    <>
       <section className="card" aria-labelledby="checks-title">
         <h2 id="checks-title">Length and time</h2>
         <dl className="settings-facts">
@@ -174,6 +186,16 @@ function ClaimCheck({ evaluation, specs }: { evaluation: EvaluationView; specs: 
           </div>
         </dl>
       </section>
+  );
+}
+
+function ClaimCheck({ check, specs }: { check: StoredClaimCheck; specs: VisualSpec[] }) {
+  const VERDICT = verdictWords(specs);
+  const { codeChecks, claims, overview, keyFeatures } = check;
+  const wrong = claims.filter((c) => c.verdict !== "correct").length;
+  return (
+    <>
+      <LengthAndTime codeChecks={codeChecks} />
 
       <section className="card" aria-labelledby="claims-title">
         <h2 id="claims-title">Claim check</h2>
@@ -236,7 +258,100 @@ function ClaimCheck({ evaluation, specs }: { evaluation: EvaluationView; specs: 
   );
 }
 
-function Coaching({ essay, coaching, targetBand }: { essay: string; coaching: CoachingOutput; targetBand: string }) {
+const COVERAGE: Record<PartCoverage, { label: string; badge: string }> = {
+  full: { label: "Answered", badge: "badge badge--success" },
+  partial: { label: "Partly answered", badge: "badge badge--warning" },
+  none: { label: "Not answered", badge: "badge badge--danger" },
+};
+
+function QuestionCoverage({ check }: { check: StoredTask2Check }) {
+  const { codeChecks, position, positionRequired, mainIdeas, parts } = check;
+  const missed = parts.filter((p) => p.coverage === "none").length;
+  return (
+    <>
+      <LengthAndTime codeChecks={codeChecks} />
+
+      <section className="card" aria-labelledby="coverage-title">
+        <h2 id="coverage-title">Question coverage</h2>
+        <p className="muted">
+          Every part of the question, checked against your essay. {parts.length} parts, {missed} not answered.
+          {missed > 0 ? " A part left unanswered caps Task Response at 5." : ""}
+        </p>
+        <div className="table-scroll" role="region" tabIndex={0} aria-label="Parts of the question and how your essay answers them">
+          <table className="data-table claims-table">
+            <thead>
+              <tr>
+                <th scope="col">Part of the question</th>
+                <th scope="col">Verdict</th>
+                <th scope="col">Where you answer it</th>
+              </tr>
+            </thead>
+            <tbody>
+              {parts.map((p) => (
+                <tr key={p.id}>
+                  <th scope="row">{p.text}</th>
+                  <td>
+                    <span className={COVERAGE[p.coverage].badge}>{COVERAGE[p.coverage].label}</span>
+                  </td>
+                  <td>
+                    {p.quote ? <>&ldquo;{p.quote}&rdquo; </> : null}
+                    {p.comment ? <span className="muted">{p.comment}</span> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="card" aria-labelledby="position-title">
+        <h2 id="position-title">Position and main ideas</h2>
+        {position.present ? (
+          <p>
+            <span className="badge badge--success">Position found</span> {position.summary ? <>{position.summary}: </> : null}
+            &ldquo;{position.quote}&rdquo;
+          </p>
+        ) : positionRequired ? (
+          <p>
+            <span className="badge badge--danger">No clear position</span> The question asks for your view. State it in
+            the introduction and keep to it. Without one, Task Response is capped at 5.
+          </p>
+        ) : (
+          <p>
+            <span className="badge">No position stated</span> This question does not ask for one directly.
+          </p>
+        )}
+        {mainIdeas.length > 0 ? (
+          <ul className="feature-list" role="list">
+            {mainIdeas.map((m, i) => (
+              <li key={i} className="feature-list__item">
+                <span className={m.developed ? "badge badge--success" : "badge"}>{m.developed ? "Developed" : "Stated only"}</span>
+                <span>
+                  {m.idea}
+                  {m.quote ? <span className="muted"> &ldquo;{m.quote}&rdquo;</span> : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No main ideas were found.</p>
+        )}
+      </section>
+    </>
+  );
+}
+
+function Coaching({
+  essay,
+  coaching,
+  targetBand,
+  task,
+}: {
+  essay: string;
+  coaching: CoachingOutput;
+  targetBand: string;
+  task: TaskKey;
+}) {
   const pieces = annotate(essay, coaching.corrections);
   return (
     <>
@@ -317,7 +432,11 @@ function Coaching({ essay, coaching, targetBand }: { essay: string; coaching: Co
       <section className="card" aria-labelledby="model-title">
         <h2 id="model-title">Model answer</h2>
         <details className="disclosure">
-          <summary>Show a band {targetBand} answer written from the same data</summary>
+          <summary>
+            {task === "task2"
+              ? `Show a band ${targetBand} answer to the same question`
+              : `Show a band ${targetBand} answer written from the same data`}
+          </summary>
           <div className="essay">
             {paragraphs(coaching.modelAnswer).map((p, i) => (
               <p key={i}>{p}</p>
@@ -337,48 +456,71 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
   const attempt = await getAttempt(user.id, attemptId);
   if (!attempt) notFound();
   if (attempt.status === "drafting") redirect(`/write/${attempt.id}`);
-  const [prompt, evaluation] = await Promise.all([
+  const [prompt, evaluation, test] = await Promise.all([
     getPrompt(user.id, attempt.promptId),
     latestEvaluation(user.id, attempt.id),
+    fullTestForAttempt(user.id, attempt.id),
   ]);
   if (!prompt) notFound();
   const essay = attempt.finalText ?? "";
+  const task: TaskKey = prompt.taskType;
+  const kindName =
+    task === "task2" ? (isTask2Type(prompt.subtype) ? TASK2_TYPE_NAME[prompt.subtype] : "Essay") : visualName(prompt.specs);
+  const check = evaluation?.claimCheck;
 
   return (
     <main className="shell result">
       <header className="shell__header">
         <p className="eyebrow">
-          <Link href="/">Dashboard</Link> · Task 1 · {visualName(prompt.specs)} ·{" "}
-          {attempt.mode === "exam" ? "Exam mode" : "Practice"} · target {attempt.targetBand}
+          <Link href="/">Dashboard</Link>
+          {test ? (
+            <>
+              {" "}
+              · <Link href={`/test/${test.id}/results`}>Full test</Link>
+            </>
+          ) : null}{" "}
+          · {TASK_LABEL[task]} · {kindName} · {test ? "Full test" : attempt.mode === "exam" ? "Exam mode" : "Practice"} ·
+          target {attempt.targetBand}
         </p>
-        <h1>{prompt.topic ?? "Task 1 result"}</h1>
+        <h1>{prompt.topic ?? `${TASK_LABEL[task]} result`}</h1>
       </header>
 
-      {evaluation ? (
+      {evaluation && check ? (
         <>
-          <Scores evaluation={evaluation} />
-          <ClaimCheck evaluation={evaluation} specs={prompt.specs} />
+          <Scores evaluation={evaluation} task={task} />
+          {isTask2Check(check) ? <QuestionCoverage check={check} /> : <ClaimCheck check={check} specs={prompt.specs} />}
           {evaluation.coaching.status === "ready" ? (
-            <Coaching essay={essay} coaching={evaluation.coaching} targetBand={evaluation.coaching.targetBand} />
+            <Coaching
+              essay={essay}
+              coaching={evaluation.coaching}
+              targetBand={evaluation.coaching.targetBand}
+              task={task}
+            />
           ) : (
-            <MarkingRunner attemptId={attempt.id} step="coach" />
+            <MarkingRunner attemptId={attempt.id} step="coach" task={task} />
           )}
           <p className="muted result__meta">
             Marked with {evaluation.textModel}, rubric {evaluation.rubricVersion}.
           </p>
         </>
       ) : (
-        <MarkingRunner attemptId={attempt.id} step="mark" auto={attempt.status !== "failed"} />
+        <MarkingRunner attemptId={attempt.id} step="mark" task={task} auto={attempt.status !== "failed"} />
       )}
 
       <details className="disclosure card">
         <summary>Show the task and your answer</summary>
-        <div className="t1-question">
-          {prompt.questionText.split(/\n\s*\n/).map((para, i) => (
-            <p key={i}>{para}</p>
-          ))}
-        </div>
-        <Task1Visual specs={prompt.specs} />
+        {task === "task2" ? (
+          <Task2Question questionText={prompt.questionText} parts={prompt.answerKey.parts ?? []} showParts />
+        ) : (
+          <>
+            <div className="t1-question">
+              {prompt.questionText.split(/\n\s*\n/).map((para, i) => (
+                <p key={i}>{para}</p>
+              ))}
+            </div>
+            <Task1Visual specs={prompt.specs} />
+          </>
+        )}
         <h2 className="result__label">Your answer</h2>
         <div className="essay">
           {paragraphs(essay).map((p, i) => (
@@ -388,8 +530,8 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
       </details>
 
       <div className="button-row">
-        <Link href="/new/task1" className="button">
-          New Task 1
+        <Link href={test ? "/new/test" : task === "task2" ? "/new/task2" : "/new/task1"} className="button">
+          {test ? "New full test" : `New ${TASK_LABEL[task]}`}
         </Link>
         <Link href="/" className="button button--ghost">
           Dashboard

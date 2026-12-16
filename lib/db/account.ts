@@ -10,6 +10,7 @@ import {
   accounts,
   attempts,
   evaluations,
+  fullTests,
   mistakes,
   prompts,
   usageEvents,
@@ -96,6 +97,7 @@ export const EXPORTED_TABLES: readonly string[] = [
   "evaluations",
   "mistakes",
   "vocab_notebook",
+  "full_tests",
   "usage_events",
 ];
 
@@ -126,6 +128,7 @@ export type AccountExport = {
   evaluations: object[];
   mistakes: object[];
   vocab: object[];
+  fullTests: object[];
   usageEvents: object[];
 };
 
@@ -193,6 +196,7 @@ export const EXPORTED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     "sourceAttemptId",
     "createdAt",
   ],
+  full_tests: ["id", "task1AttemptId", "task2AttemptId", "timeLimitSec", "startedAt", "submittedAt"],
   usage_events: ["id", "kind", "createdAt"],
 };
 
@@ -224,6 +228,7 @@ export const EXCLUDED_COLUMNS: Readonly<
   evaluations: { userId: "The exporting user." },
   mistakes: { userId: "The exporting user." },
   vocab_notebook: { userId: "The exporting user." },
+  full_tests: { userId: "The exporting user." },
   usage_events: { userId: "The exporting user." },
 };
 
@@ -271,6 +276,7 @@ export async function exportAccount(
     evaluationRows,
     mistakeRows,
     vocabRows,
+    fullTestRows,
     usageRows,
   ] = await db.batch([
     db
@@ -307,6 +313,11 @@ export async function exportAccount(
       .from(vocabNotebook)
       .where(eq(vocabNotebook.userId, userId))
       .orderBy(asc(vocabNotebook.createdAt), asc(vocabNotebook.id)),
+    db
+      .select(allowed(fullTests, "full_tests"))
+      .from(fullTests)
+      .where(eq(fullTests.userId, userId))
+      .orderBy(asc(fullTests.startedAt), asc(fullTests.id)),
     db
       .select(allowed(usageEvents, "usage_events"))
       .from(usageEvents)
@@ -348,6 +359,7 @@ export async function exportAccount(
     evaluations: plain(evaluationRows),
     mistakes: plain(mistakeRows),
     vocab: plain(vocabRows),
+    fullTests: plain(fullTestRows),
     usageEvents: plain(usageRows),
   };
 }

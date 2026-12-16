@@ -16,9 +16,14 @@ import { referenceFrom } from "@/lib/error-reference";
 
 const WAIT_MS = 5_000;
 
+/** What marking checks first, by task: claims against the visual, or the parts of the question. */
+const MARK_RUNNING = {
+  task1: "Marking your answer: checking every claim against the visual, then scoring the four criteria. This takes about 20 to 40 seconds.",
+  task2: "Marking your essay: checking your position and every part of the question, then scoring the four criteria. This takes about 20 to 40 seconds.",
+} as const;
+
 const COPY = {
   mark: {
-    running: "Marking your answer: checking every claim against the visual, then scoring the four criteria. This takes about 20 to 40 seconds.",
     retry: "Try marking again",
     fallback: "Could not mark your answer. Try again.",
   },
@@ -34,10 +39,12 @@ type Failure = { message: string; reference: string | null };
 export default function MarkingRunner({
   attemptId,
   step,
+  task = "task1",
   auto = true,
 }: {
   attemptId: string;
   step: "mark" | "coach";
+  task?: "task1" | "task2";
   /** False after a failed marking: a retry spends another marking, so it waits for a click. */
   auto?: boolean;
 }) {
@@ -129,7 +136,13 @@ export default function MarkingRunner({
   return (
     <div className="runner notice" role="status">
       <span className="runner__dot" aria-hidden="true" />
-      <span>{state === "waiting" ? "Still working on it in another request. This page will update." : COPY[step].running}</span>
+      <span>
+        {state === "waiting"
+          ? "Still working on it in another request. This page will update."
+          : step === "mark"
+            ? MARK_RUNNING[task]
+            : COPY.coach.running}
+      </span>
     </div>
   );
 }

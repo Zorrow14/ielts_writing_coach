@@ -83,6 +83,7 @@ function parenArgs(source: string, open: number): string {
  */
 const GEMINI_ROUTES: Array<{ file: string; handler: string; quota: "mark" | "visual" | "extract" }> = [
   { file: "app/api/prompts/route.ts", handler: "POST", quota: "visual" },
+  { file: "app/api/prompts/task2/route.ts", handler: "POST", quota: "visual" },
   { file: "app/api/attempts/[id]/mark/route.ts", handler: "POST", quota: "mark" },
 ];
 

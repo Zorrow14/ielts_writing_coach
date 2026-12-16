@@ -189,7 +189,12 @@ describe("deleteAccount", { skip }, () => {
     const invite = await t.invite();
 
     const fill = async (id: string, withEmail?: string) => {
-      await seedAttempt(id);
+      const first = await seedAttempt(id);
+      const second = await seedAttempt(id);
+      await getDb().execute(sql`
+        insert into full_tests (user_id, task1_attempt_id, task2_attempt_id)
+        values (${id}, ${first.attemptId}, ${second.attemptId})
+      `);
       await createResetToken(id, `rt-${randomUUID()}`, new Date(Date.now() + 3_600_000));
       process.env.BURST_REQUEST_CAP = "1000";
       // usage_events + rate_buckets; the role is a parameter, so the shared global counters stay untouched.

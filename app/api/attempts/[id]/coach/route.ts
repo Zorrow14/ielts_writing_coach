@@ -19,6 +19,7 @@ import {
 } from "@/lib/db/writing";
 import { RequestLog, errorResponse } from "@/lib/log";
 import { coachTask1 } from "@/lib/marking/task1";
+import { coachTask2 } from "@/lib/marking/task2";
 import { geminiFailure, isUuid, notFound } from "@/lib/route-helpers";
 
 export const maxDuration = 60;
@@ -61,13 +62,22 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       return notFound(log, "The prompt for this answer");
     }
 
-    const { coaching, model } = await coachTask1({
-      targetBand: attempt.targetBand,
-      question: prompt.questionText,
-      specs: prompt.specs,
-      essay: attempt.finalText,
-      criteria: evaluation.criteria,
-    });
+    const { coaching, model } =
+      prompt.taskType === "task2"
+        ? await coachTask2({
+            targetBand: attempt.targetBand,
+            question: prompt.questionText,
+            parts: prompt.answerKey.parts ?? [],
+            essay: attempt.finalText,
+            criteria: evaluation.criteria,
+          })
+        : await coachTask1({
+            targetBand: attempt.targetBand,
+            question: prompt.questionText,
+            specs: prompt.specs,
+            essay: attempt.finalText,
+            criteria: evaluation.criteria,
+          });
 
     await dbCall("saveCoaching", () =>
       saveCoaching(userId, {

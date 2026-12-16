@@ -7,7 +7,7 @@
  *    (../IELTS_Speaking_Coach) unchanged, except that GitHub is not a sign-in
  *    method here and users carry a target band.
  *  - The writing tables (prompts, attempts, evaluations, mistakes,
- *    vocab_notebook, usage_events, rate_buckets).
+ *    vocab_notebook, full_tests, usage_events, rate_buckets).
  *
  * Every user-owned table carries `user_id` with ON DELETE CASCADE, even where
  * it could be derived by joining upwards, so every query can filter on it
@@ -493,6 +493,44 @@ export const vocabNotebook = pgTable(
       .defaultNow(),
   },
   (t) => [index("vocab_user_created_idx").on(t.userId, t.createdAt)],
+);
+
+/**
+ * A full test (Phase 4): one Task 1 and one Task 2 attempt written under one
+ * clock. Added 16 Dec 2026; the plan's data model has no grouping, and the
+ * owner chose a table over a column on attempts.
+ *
+ * The clock runs from `started_at` (wall time, as in the exam: closing the tab
+ * does not stop it). `submitted_at` is set when both tasks are handed in. The
+ * Writing band is not stored: it is computed in code from the two attempts'
+ * latest task bands, so a re-mark of either task shows up in it.
+ */
+export const fullTests = pgTable(
+  "full_tests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    task1AttemptId: uuid("task1_attempt_id")
+      .notNull()
+      .references(() => attempts.id, { onDelete: "cascade" }),
+    task2AttemptId: uuid("task2_attempt_id")
+      .notNull()
+      .references(() => attempts.id, { onDelete: "cascade" }),
+    timeLimitSec: integer("time_limit_sec").notNull().default(3600),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("full_tests_user_started_idx").on(t.userId, t.startedAt),
+    uniqueIndex("full_tests_task1_attempt_idx").on(t.task1AttemptId),
+    uniqueIndex("full_tests_task2_attempt_idx").on(t.task2AttemptId),
+    check("full_tests_time_limit_valid", sql`${t.timeLimitSec} > 0`),
+    check("full_tests_two_attempts", sql`${t.task1AttemptId} <> ${t.task2AttemptId}`),
+  ],
 );
 
 /**

@@ -17,12 +17,13 @@ import { getDb } from "./index";
 import { attempts, evaluations, mistakes, prompts, users, vocabNotebook } from "./schema";
 import type { KeyFeature } from "../task1/spec";
 import type { Task1Subtype, VisualSpec } from "../task1/visual";
+import type { Task2AnswerKey, Task2Type } from "../task2/spec";
 import type {
   CapApplied,
   CoachingOutput,
-  StoredClaimCheck,
   StoredCoaching,
   StoredCriteria,
+  StoredEvidence,
 } from "../marking/shapes";
 
 /** Longer than Vercel's 60 s function limit, so a live request is never overtaken. */
@@ -32,17 +33,20 @@ export type AttemptMode = "practice" | "exam";
 export type AttemptStatus = "drafting" | "submitted" | "marked" | "failed";
 
 export type Task1AnswerKey = { keyFeatures: KeyFeature[] };
+export type TaskType = "task1" | "task2";
+/** prompts.answer_key as read: Task 1 keys hold key features, Task 2 keys hold the parts checklist. */
+export type PromptAnswerKey = Partial<Task1AnswerKey> & Partial<Task2AnswerKey>;
 
 // ---------------------------------------------------------------------------
 // Prompts
 // ---------------------------------------------------------------------------
 
-/** The user's recent Task 1 topics, newest first, so the generator can avoid them. */
-export async function recentTopics(userId: string, limit = 15): Promise<string[]> {
+/** The user's recent topics for one task, newest first, so the generator can avoid them. */
+export async function recentTopics(userId: string, taskType: TaskType = "task1", limit = 15): Promise<string[]> {
   const rows = await getDb()
     .select({ topic: prompts.topic })
     .from(prompts)
-    .where(and(eq(prompts.userId, userId), eq(prompts.taskType, "task1")))
+    .where(and(eq(prompts.userId, userId), eq(prompts.taskType, taskType)))
     .orderBy(desc(prompts.createdAt))
     .limit(limit);
   return rows.map((r) => r.topic).filter((t): t is string => Boolean(t));
@@ -73,13 +77,34 @@ export async function insertTask1Prompt(
   return row.id;
 }
 
+export async function insertTask2Prompt(
+  userId: string,
+  input: { subtype: Task2Type; topic: string; questionText: string; answerKey: Task2AnswerKey },
+): Promise<string> {
+  const [row] = await getDb()
+    .insert(prompts)
+    .values({
+      userId,
+      taskType: "task2",
+      subtype: input.subtype,
+      topic: input.topic,
+      questionText: input.questionText,
+      visualSpec: [],
+      answerKey: input.answerKey,
+    })
+    .returning({ id: prompts.id });
+  return row.id;
+}
+
 export type PromptView = {
   id: string;
+  taskType: TaskType;
   subtype: string;
   topic: string | null;
   questionText: string;
+  /** Empty for Task 2. */
   specs: VisualSpec[];
-  answerKey: Task1AnswerKey;
+  answerKey: PromptAnswerKey;
 };
 
 /** One prompt the user may see: their own, or a library prompt. */
@@ -87,6 +112,7 @@ export async function getPrompt(userId: string, promptId: string): Promise<Promp
   const [row] = await getDb()
     .select({
       id: prompts.id,
+      taskType: prompts.taskType,
       subtype: prompts.subtype,
       topic: prompts.topic,
       questionText: prompts.questionText,
@@ -99,11 +125,12 @@ export async function getPrompt(userId: string, promptId: string): Promise<Promp
   if (!row) return null;
   return {
     id: row.id,
+    taskType: row.taskType,
     subtype: row.subtype,
     topic: row.topic,
     questionText: row.questionText,
     specs: row.visualSpec as VisualSpec[],
-    answerKey: row.answerKey as Task1AnswerKey,
+    answerKey: row.answerKey as PromptAnswerKey,
   };
 }
 
@@ -113,15 +140,17 @@ export async function getPrompt(userId: string, promptId: string): Promise<Promp
 
 /**
  * Starts an attempt on a prompt the user may see, at the user's default target
- * band. One statement: a prompt the user cannot see inserts nothing (null).
+ * band, with the time limit of the prompt's task (Task 1 or Task 2). One
+ * statement: a prompt the user cannot see inserts nothing (null).
  */
 export async function createAttempt(
   userId: string,
-  input: { promptId: string; mode: AttemptMode; timeLimitSec: number },
+  input: { promptId: string; mode: AttemptMode; timeLimits: Readonly<Record<TaskType, number>> },
 ): Promise<string | null> {
   const result = await getDb().execute(sql`
     insert into attempts (user_id, prompt_id, mode, target_band, time_limit_sec)
-    select u.id, p.id, ${input.mode}::attempt_mode, u.target_band, ${input.timeLimitSec}
+    select u.id, p.id, ${input.mode}::attempt_mode, u.target_band,
+      case p.task_type when 'task1' then ${input.timeLimits.task1}::integer else ${input.timeLimits.task2}::integer end
     from users u
     join prompts p on p.id = ${input.promptId} and (p.user_id = u.id or p.user_id is null)
     where u.id = ${userId}
@@ -261,7 +290,7 @@ export async function saveEvaluation(
   input: {
     rubricVersion: string;
     textModel: string;
-    claimCheck: StoredClaimCheck;
+    claimCheck: StoredEvidence;
     criteria: StoredCriteria;
     taskBand: number;
     capsApplied: CapApplied[];
@@ -298,7 +327,8 @@ export type EvaluationView = {
   id: string;
   rubricVersion: string;
   textModel: string;
-  claimCheck: StoredClaimCheck;
+  /** A Task 1 claim check, or a Task 2 position and coverage check (isTask2Check). */
+  claimCheck: StoredEvidence;
   criteria: StoredCriteria;
   taskBand: number;
   capsApplied: CapApplied[];
@@ -327,7 +357,7 @@ export async function latestEvaluation(userId: string, attemptId: string): Promi
   if (!row) return null;
   return {
     ...row,
-    claimCheck: row.claimCheck as StoredClaimCheck,
+    claimCheck: row.claimCheck as StoredEvidence,
     criteria: row.criteria as StoredCriteria,
     taskBand: Number(row.taskBand),
     coaching: row.coaching as StoredCoaching,
@@ -425,6 +455,7 @@ export async function saveCoaching(
 
 export type RecentAttempt = {
   id: string;
+  taskType: TaskType;
   status: AttemptStatus;
   topic: string | null;
   subtype: string;
@@ -432,7 +463,7 @@ export type RecentAttempt = {
   taskBand: number | null;
 };
 
-/** The user's latest Task 1 attempts, with the newest band for each. */
+/** The user's latest attempts (both tasks), with the newest band for each. */
 export async function recentAttempts(userId: string, limit = 5): Promise<RecentAttempt[]> {
   const latestBand = sql<string | null>`(
     select e.task_band from evaluations e
@@ -442,6 +473,7 @@ export async function recentAttempts(userId: string, limit = 5): Promise<RecentA
   const rows = await getDb()
     .select({
       id: attempts.id,
+      taskType: prompts.taskType,
       status: attempts.status,
       topic: prompts.topic,
       subtype: prompts.subtype,
@@ -450,7 +482,7 @@ export async function recentAttempts(userId: string, limit = 5): Promise<RecentA
     })
     .from(attempts)
     .innerJoin(prompts, eq(prompts.id, attempts.promptId))
-    .where(and(eq(attempts.userId, userId), eq(prompts.taskType, "task1")))
+    .where(eq(attempts.userId, userId))
     .orderBy(desc(attempts.createdAt))
     .limit(limit);
   return rows.map((r) => ({ ...r, taskBand: r.taskBand === null ? null : Number(r.taskBand) }));

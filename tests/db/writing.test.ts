@@ -26,7 +26,7 @@ import {
   submitAttempt,
 } from "../../lib/db/writing";
 import { codeChecks } from "../../lib/marking/bands";
-import type { StoredCriteria } from "../../lib/marking/shapes";
+import type { StoredClaimCheck, StoredCriteria } from "../../lib/marking/shapes";
 import { keyFeatures, task1Question } from "../../lib/task1/spec";
 import { createTracker, skip } from "./helpers";
 import { LINE } from "../unit/task1-fixtures";
@@ -36,6 +36,7 @@ after(async () => {
   if (!skip) await t.cleanup();
 });
 
+const LIMITS = { task1: 1200, task2: 2400 };
 const criterion = { band: 6, modelBand: 6, evidence: ["x"], whyNotNextBand: "y" };
 const CRITERIA: StoredCriteria = {
   task_achievement: criterion,
@@ -56,7 +57,7 @@ async function newPrompt(userId: string, topic = "Water use") {
 
 async function submitted(userId: string) {
   const promptId = await newPrompt(userId);
-  const attemptId = (await createAttempt(userId, { promptId, mode: "practice", timeLimitSec: 1200 }))!;
+  const attemptId = (await createAttempt(userId, { promptId, mode: "practice", timeLimits: LIMITS }))!;
   await submitAttempt(userId, attemptId, { finalText: "An answer.", wordCount: 2, timeUsedSec: 60 });
   return { promptId, attemptId };
 }
@@ -69,7 +70,7 @@ describe("prompts and attempts belong to their user", { skip }, () => {
 
     assert.ok(await getPrompt(owner, promptId));
     assert.equal(await getPrompt(other, promptId), null);
-    assert.equal(await createAttempt(other, { promptId, mode: "practice", timeLimitSec: 1200 }), null);
+    assert.equal(await createAttempt(other, { promptId, mode: "practice", timeLimits: LIMITS }), null);
     assert.deepEqual(await recentTopics(owner), ["Owned topic"]);
     assert.deepEqual(await recentTopics(other), []);
   });
@@ -84,7 +85,7 @@ describe("prompts and attempts belong to their user", { skip }, () => {
     const libraryId = (result.rows[0] as { id: string }).id;
     try {
       assert.ok(await getPrompt(user, libraryId));
-      const attemptId = await createAttempt(user, { promptId: libraryId, mode: "exam", timeLimitSec: 1200 });
+      const attemptId = await createAttempt(user, { promptId: libraryId, mode: "exam", timeLimits: LIMITS });
       assert.ok(attemptId);
       await getDb().execute(sql`delete from attempts where id = ${attemptId}`);
     } finally {
@@ -96,7 +97,7 @@ describe("prompts and attempts belong to their user", { skip }, () => {
     const user = await t.user({ label: "band" });
     await getDb().execute(sql`update users set target_band = 8.0 where id = ${user}`);
     const promptId = await newPrompt(user);
-    const attemptId = (await createAttempt(user, { promptId, mode: "exam", timeLimitSec: 1200 }))!;
+    const attemptId = (await createAttempt(user, { promptId, mode: "exam", timeLimits: LIMITS }))!;
     const attempt = await getAttempt(user, attemptId);
     assert.equal(attempt?.targetBand, "8.0");
     assert.equal(attempt?.status, "drafting");
@@ -109,7 +110,7 @@ describe("draft, submit", { skip }, () => {
     const user = await t.user({ label: "draft" });
     const other = await t.user({ label: "draft-other" });
     const promptId = await newPrompt(user);
-    const attemptId = (await createAttempt(user, { promptId, mode: "practice", timeLimitSec: 1200 }))!;
+    const attemptId = (await createAttempt(user, { promptId, mode: "practice", timeLimits: LIMITS }))!;
 
     assert.equal(await saveDraft(other, attemptId, { draftText: "hijack", timeUsedSec: 1 }), false);
     assert.equal(await saveDraft(user, attemptId, { draftText: "first words", timeUsedSec: 30 }), true);
@@ -131,7 +132,7 @@ describe("the marking claim", { skip }, () => {
   it("only one of two parallel claims wins, and only on a submitted attempt", async () => {
     const user = await t.user({ label: "claim" });
     const promptId = await newPrompt(user);
-    const drafting = (await createAttempt(user, { promptId, mode: "practice", timeLimitSec: 1200 }))!;
+    const drafting = (await createAttempt(user, { promptId, mode: "practice", timeLimits: LIMITS }))!;
     assert.equal(await claimMarking(user, drafting), null);
 
     const { attemptId } = await submitted(user);
@@ -187,7 +188,7 @@ describe("evaluations and coaching", { skip }, () => {
     const evaluation = await latestEvaluation(user, attemptId);
     assert.equal(evaluation?.taskBand, 6);
     assert.equal(evaluation?.coaching.status, "pending");
-    assert.equal(evaluation?.claimCheck.claims[0].verdict, "wrong_figure");
+    assert.equal((evaluation?.claimCheck as StoredClaimCheck).claims[0].verdict, "wrong_figure");
 
     const [first, second] = await Promise.all([claimCoaching(user, evaluationId!), claimCoaching(user, evaluationId!)]);
     assert.equal([first, second].filter(Boolean).length, 1);

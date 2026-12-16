@@ -1,5 +1,5 @@
 /**
- * Phase 2 and 3 rules that live in the source, read the way the other structure
+ * Phase 2, 3 and 4 rules that live in the source, read the way the other structure
  * tests read it.
  */
 import assert from "node:assert/strict";
@@ -129,10 +129,97 @@ describe("lib/db/writing.ts scopes every statement to the caller", () => {
 });
 
 describe("drafts are saved to the database, not the browser", () => {
-  for (const file of ["components/Task1Editor.tsx", "components/Task1Generator.tsx", "components/MarkingRunner.tsx"]) {
+  for (const file of ["components/WritingEditor.tsx", "components/useDraft.ts", "components/Task1Generator.tsx", "components/Task2Generator.tsx", "components/FullTestStarter.tsx", "components/FullTestWriter.tsx", "components/FinishTest.tsx", "components/MarkingRunner.tsx"]) {
     it(file, () => {
       const code = codeOnly(read(file));
       assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB/);
     });
   }
+});
+
+describe("lib/db/full-tests.ts scopes every statement to the caller", () => {
+  const source = codeOnly(read("lib/db/full-tests.ts"));
+  const fns = [...source.matchAll(/export async function (\w+)\(/g)];
+
+  it("found the queries", () => assert.ok(fns.length >= 4));
+
+  for (const [i, fn] of fns.entries()) {
+    it(`${fn[1]}() uses its userId in the query`, () => {
+      const end = i + 1 < fns.length ? fns[i + 1].index : source.length;
+      const body = source.slice(fn.index, end);
+      const uses = (body.match(/\buserId\b/g) ?? []).length;
+      assert.ok(uses >= 2, `${fn[1]} takes userId but does not filter by it`);
+    });
+  }
+
+  it("createFullTest only uses prompts the caller may see, of the right task", () => {
+    const body = source.slice(source.indexOf("export async function createFullTest"));
+    assert.match(body, /task_type = 'task1' and \(user_id = \$\{userId\} or user_id is null\)/);
+    assert.match(body, /task_type = 'task2' and \(user_id = \$\{userId\} or user_id is null\)/);
+  });
+});
+
+describe("Phase 4: Task 2 and the full test", () => {
+  it("the mark route sends a Task 2 prompt to markTask2 with its parts checklist, after the claim and the allowance", () => {
+    const code = read("app/api/attempts/[id]/mark/route.ts");
+    assert.match(code, /prompt\.taskType === "task2"\s*\?\s*await markTask2\(\{/);
+    assert.match(code, /parts: prompt\.answerKey\.parts \?\? \[\]/);
+    assert.match(code, /positionRequired: prompt\.answerKey\.positionRequired \?\? false/);
+    const claim = code.search(/\bclaimMarking\(/);
+    const allowance = code.search(/\bconsumeDailyAllowance\(/);
+    const gemini = code.search(/\bmarkTask2\(/);
+    assert.ok(claim >= 0 && allowance > claim && gemini > allowance);
+  });
+
+  it("the coach route sends a Task 2 prompt to coachTask2, after winning the coaching claim", () => {
+    const code = codeOnly(read("app/api/attempts/[id]/coach/route.ts"));
+    const claim = code.search(/\bclaimCoaching\(/);
+    const gemini = code.search(/\bcoachTask2\(/);
+    assert.ok(claim >= 0 && gemini > claim);
+  });
+
+  it("scoring stays target-blind: markTask2 takes no target band", () => {
+    const code = codeOnly(read("lib/marking/task2.ts"));
+    const start = code.indexOf("export async function markTask2");
+    const end = code.indexOf("export const TASK2_MODEL_ANSWER_MIN_WORDS");
+    assert.ok(start >= 0 && end > start);
+    assert.doesNotMatch(code.slice(start, end), /targetBand/);
+  });
+
+  it("the Task 2 question route generates only after the allowance is spent", () => {
+    const code = codeOnly(read("app/api/prompts/task2/route.ts"));
+    const allowance = code.search(/\bconsumeDailyAllowance\(/);
+    const gemini = code.search(/\bgenerateTask2\(/);
+    assert.ok(allowance >= 0 && gemini > allowance);
+  });
+
+  it("starting and handing in a full test call no model and spend no allowance", () => {
+    for (const file of ["app/api/tests/route.ts", "app/api/tests/[id]/submit/route.ts"]) {
+      const code = codeOnly(read(file));
+      assert.doesNotMatch(code, /consumeDailyAllowance|generateJson|generateTask|markTask|coachTask/, file);
+    }
+  });
+
+  it("the Writing band is computed in code from the two task bands, by writingBand", () => {
+    const lib = codeOnly(read("lib/full-test.ts"));
+    assert.match(lib, /return writingBand\(task1Band, task2Band\);/);
+    const page = codeOnly(read("app/test/[testId]/results/page.tsx"));
+    assert.match(page, /fullTestWritingBand\(eval1\?\.taskBand \?\? null, eval2\?\.taskBand \?\? null\)/);
+  });
+
+  it("a full-test attempt is written on the full test's screen, under its clock", () => {
+    const page = codeOnly(read("app/write/[attemptId]/page.tsx"));
+    assert.match(page, /if \(test\) redirect\(`\/test\/\$\{test\.id\}`\);/);
+  });
+
+  it("the full test is written under exam conditions: no spellcheck, no checklist", () => {
+    const code = codeOnly(read("components/FullTestWriter.tsx"));
+    assert.match(code, /spellCheck=\{false\}/);
+    assert.match(code, /showParts=\{false\}/);
+  });
+
+  it("exam mode hides the Task 2 checklist on the single-task screen", () => {
+    const code = read("app/write/[attemptId]/page.tsx");
+    assert.match(code, /showParts=\{attempt\.mode !== "exam"\}/);
+  });
 });

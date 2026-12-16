@@ -1,6 +1,8 @@
 /**
  * POST /api/attempts: starts writing on a prompt, in practice or exam mode.
- * The attempt copies the user's default target band; Task 1 gets 20 minutes.
+ * The attempt copies the user's default target band; Task 1 gets 20 minutes
+ * and Task 2 40, by the prompt's task. (A full test's attempts are made by
+ * /api/tests instead, under one 60-minute clock.)
  */
 import * as z from "zod";
 import { requireUser } from "@/lib/auth/session";
@@ -9,6 +11,7 @@ import { createAttempt } from "@/lib/db/writing";
 import { RequestLog, errorResponse } from "@/lib/log";
 import { notFound, readBody } from "@/lib/route-helpers";
 import { TASK1_TIME_LIMIT_SEC } from "@/lib/task1/spec";
+import { TASK2_TIME_LIMIT_SEC } from "@/lib/task2/spec";
 
 const requestSchema = z.object({
   promptId: z.uuid(),
@@ -30,7 +33,7 @@ export async function POST(request: Request) {
       createAttempt(userId, {
         promptId: body.data.promptId,
         mode: body.data.mode,
-        timeLimitSec: TASK1_TIME_LIMIT_SEC,
+        timeLimits: { task1: TASK1_TIME_LIMIT_SEC, task2: TASK2_TIME_LIMIT_SEC },
       }),
     );
     if (!attemptId) return notFound(log, "That prompt");
