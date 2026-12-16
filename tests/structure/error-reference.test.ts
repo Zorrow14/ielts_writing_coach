@@ -22,6 +22,9 @@ const API_ERROR_SITES: ReadonlyArray<readonly string[]> = [
   ["components", "FullTestStarter.tsx"],
   ["components", "FullTestWriter.tsx"],
   ["components", "FinishTest.tsx"],
+  ["components", "RewriteButton.tsx"],
+  ["components", "RetargetCoaching.tsx"],
+  ["components", "VocabList.tsx"],
 ];
 
 describe("error references are shown where API errors are", () => {

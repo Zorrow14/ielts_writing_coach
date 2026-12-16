@@ -4,8 +4,14 @@
  * claim check against the visual (chart figures, a stage list, or a map's
  * computed change list) with the overview and key features, or for Task 2 the
  * position and how fully each part of the question is answered; then the
- * coaching. MarkingRunner
- * triggers whichever step is still missing and refreshes this page.
+ * coaching, with a way to coach the same answer at another target band
+ * (Phase 5: the scores stay, only pass 3 runs again). MarkingRunner triggers
+ * whichever step is still missing and refreshes this page.
+ *
+ * Rewrite and compare (Phase 5): "Rewrite this answer" starts a practice
+ * attempt on the same prompt, and once a prompt has two or more marked
+ * answers, a table compares them criterion by criterion, with the change from
+ * the answer before stated as a number.
  *
  * Every score here is labelled an AI estimate.
  */
@@ -13,13 +19,29 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import MarkingRunner from "@/components/MarkingRunner";
+import RetargetCoaching from "@/components/RetargetCoaching";
+import RewriteButton from "@/components/RewriteButton";
 import Task1Visual from "@/components/Task1Visual";
 import Task2Question from "@/components/Task2Question";
 import { requirePageUser } from "@/lib/auth/session";
 import { fullTestForAttempt } from "@/lib/db/full-tests";
-import { getAttempt, getPrompt, latestEvaluation, type EvaluationView } from "@/lib/db/writing";
+import {
+  attemptsOnPrompt,
+  getAttempt,
+  getPrompt,
+  latestEvaluation,
+  type EvaluationView,
+  type PromptAttempt,
+} from "@/lib/db/writing";
 import { annotate } from "@/lib/marking/annotate";
-import { CRITERIA, criterionLabels, formatBand, type CodeChecks } from "@/lib/marking/bands";
+import {
+  CRITERIA,
+  criterionLabels,
+  criterionShort,
+  formatBand,
+  formatDelta,
+  type CodeChecks,
+} from "@/lib/marking/bands";
 import {
   isTask2Check,
   type ClaimVerdict,
@@ -31,6 +53,7 @@ import {
 import { isUuid } from "@/lib/route-helpers";
 import { isChart, visualName, type VisualSpec } from "@/lib/task1/visual";
 import { isTask2Type, TASK2_TYPE_NAME } from "@/lib/task2/spec";
+import { DATE_TIME_FORMAT } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Results | IELTS Writing Coach" };
 
@@ -448,6 +471,117 @@ function Coaching({
   );
 }
 
+function Delta({ now, before }: { now: number; before: number | undefined }) {
+  if (before === undefined) return null;
+  const d = now - before;
+  const cls = d > 0 ? "delta delta--up" : d < 0 ? "delta delta--down" : "delta";
+  return (
+    <span className={cls}>
+      {" "}
+      {formatDelta(d)}
+      <span className="visually-hidden"> from the answer before</span>
+    </span>
+  );
+}
+
+/**
+ * Every marked answer to this prompt, oldest first, with each band's change
+ * from the answer before. Then this answer and the one before it, side by
+ * side. Nothing here calls Gemini: both were marked when they were written.
+ */
+function PromptAttempts({
+  attempts,
+  currentId,
+  task,
+}: {
+  attempts: PromptAttempt[];
+  currentId: string;
+  task: TaskKey;
+}) {
+  const short = criterionShort(task);
+  const labels = criterionLabels(task);
+  const index = attempts.findIndex((a) => a.id === currentId);
+  const other = index > 0 ? attempts[index - 1] : attempts[1];
+  const current = attempts[index];
+  const pair = current && other ? (index > 0 ? [other, current] : [current, other]) : null;
+  return (
+    <section className="card" aria-labelledby="compare-title">
+      <h2 id="compare-title">Your attempts at this prompt</h2>
+      <p className="muted">
+        {attempts.length} marked answers, oldest first. Each band shows its change from the answer before. A change of
+        half a band is within the noise of an AI estimate.
+      </p>
+      <div className="table-scroll" role="region" tabIndex={0} aria-label="Bands for each attempt at this prompt">
+        <table className="data-table compare-table">
+          <thead>
+            <tr>
+              <th scope="col">Answer</th>
+              <th scope="col">Words</th>
+              {CRITERIA.map((c) => (
+                <th key={c} scope="col">
+                  <abbr title={labels[c]}>{short[c]}</abbr>
+                </th>
+              ))}
+              <th scope="col">Task band</th>
+            </tr>
+          </thead>
+          <tbody>
+            {attempts.map((a, i) => {
+              const before = i > 0 ? attempts[i - 1] : undefined;
+              const when = DATE_TIME_FORMAT.format(a.submittedAt ?? a.createdAt);
+              return (
+                <tr key={a.id} aria-current={a.id === currentId ? "true" : undefined}>
+                  <th scope="row">
+                    {a.id === currentId ? (
+                      <>
+                        {when} <span className="badge badge--accent">This answer</span>
+                      </>
+                    ) : (
+                      <Link href={`/results/${a.id}`}>{when}</Link>
+                    )}
+                  </th>
+                  <td>{a.wordCount ?? "–"}</td>
+                  {CRITERIA.map((c) => (
+                    <td key={c}>
+                      {formatBand(a.bands[c])}
+                      <Delta now={a.bands[c]} before={before?.bands[c]} />
+                    </td>
+                  ))}
+                  <td>
+                    <strong>{formatBand(a.taskBand)}</strong>
+                    <Delta now={a.taskBand} before={before?.taskBand} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="estimate-note">All bands are AI estimates, not official IELTS bands.</p>
+      {pair ? (
+        <details className="disclosure">
+          <summary>Show this answer and the one before it side by side</summary>
+          <div className="rewrite">
+            {pair.map((a) => (
+              <div key={a.id} className="panel">
+                <h3 className="eyebrow">
+                  {a.id === currentId ? "This answer" : "The other answer"} ·{" "}
+                  {DATE_TIME_FORMAT.format(a.submittedAt ?? a.createdAt)} · band {formatBand(a.taskBand)}
+                </h3>
+                <div className="essay">
+                  {paragraphs(a.finalText).map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 export default async function ResultsPage({ params }: { params: Promise<{ attemptId: string }> }) {
   const user = await requirePageUser();
   const { attemptId } = await params;
@@ -456,10 +590,11 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
   const attempt = await getAttempt(user.id, attemptId);
   if (!attempt) notFound();
   if (attempt.status === "drafting") redirect(`/write/${attempt.id}`);
-  const [prompt, evaluation, test] = await Promise.all([
+  const [prompt, evaluation, test, onPrompt] = await Promise.all([
     getPrompt(user.id, attempt.promptId),
     latestEvaluation(user.id, attempt.id),
     fullTestForAttempt(user.id, attempt.id),
+    attemptsOnPrompt(user.id, attempt.promptId),
   ]);
   if (!prompt) notFound();
   const essay = attempt.finalText ?? "";
@@ -480,7 +615,7 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
             </>
           ) : null}{" "}
           · {TASK_LABEL[task]} · {kindName} · {test ? "Full test" : attempt.mode === "exam" ? "Exam mode" : "Practice"} ·
-          target {attempt.targetBand}
+          target {formatBand(Number(attempt.targetBand))}
         </p>
         <h1>{prompt.topic ?? `${TASK_LABEL[task]} result`}</h1>
       </header>
@@ -490,18 +625,22 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
           <Scores evaluation={evaluation} task={task} />
           {isTask2Check(check) ? <QuestionCoverage check={check} /> : <ClaimCheck check={check} specs={prompt.specs} />}
           {evaluation.coaching.status === "ready" ? (
-            <Coaching
-              essay={essay}
-              coaching={evaluation.coaching}
-              targetBand={evaluation.coaching.targetBand}
-              task={task}
-            />
+            <>
+              <Coaching
+                essay={essay}
+                coaching={evaluation.coaching}
+                targetBand={formatBand(Number(evaluation.coaching.targetBand))}
+                task={task}
+              />
+              <RetargetCoaching attemptId={attempt.id} current={evaluation.coaching.targetBand} />
+            </>
           ) : (
             <MarkingRunner attemptId={attempt.id} step="coach" task={task} />
           )}
           <p className="muted result__meta">
             Marked with {evaluation.textModel}, rubric {evaluation.rubricVersion}.
           </p>
+          {onPrompt.length >= 2 ? <PromptAttempts attempts={onPrompt} currentId={attempt.id} task={task} /> : null}
         </>
       ) : (
         <MarkingRunner attemptId={attempt.id} step="mark" task={task} auto={attempt.status !== "failed"} />
@@ -530,7 +669,11 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
       </details>
 
       <div className="button-row">
-        <Link href={test ? "/new/test" : task === "task2" ? "/new/task2" : "/new/task1"} className="button">
+        {attempt.finalText !== null ? <RewriteButton attemptId={attempt.id} /> : null}
+        <Link
+          href={test ? "/new/test" : task === "task2" ? "/new/task2" : "/new/task1"}
+          className={attempt.finalText !== null ? "button button--quiet" : "button"}
+        >
           {test ? "New full test" : `New ${TASK_LABEL[task]}`}
         </Link>
         <Link href="/" className="button button--ghost">

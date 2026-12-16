@@ -1,5 +1,5 @@
 /**
- * Phase 2, 3 and 4 rules that live in the source, read the way the other structure
+ * Phase 2, 3, 4 and 5 rules that live in the source, read the way the other structure
  * tests read it.
  */
 import assert from "node:assert/strict";
@@ -129,7 +129,7 @@ describe("lib/db/writing.ts scopes every statement to the caller", () => {
 });
 
 describe("drafts are saved to the database, not the browser", () => {
-  for (const file of ["components/WritingEditor.tsx", "components/useDraft.ts", "components/Task1Generator.tsx", "components/Task2Generator.tsx", "components/FullTestStarter.tsx", "components/FullTestWriter.tsx", "components/FinishTest.tsx", "components/MarkingRunner.tsx"]) {
+  for (const file of ["components/WritingEditor.tsx", "components/useDraft.ts", "components/Task1Generator.tsx", "components/Task2Generator.tsx", "components/FullTestStarter.tsx", "components/FullTestWriter.tsx", "components/FinishTest.tsx", "components/MarkingRunner.tsx", "components/RewriteButton.tsx", "components/RetargetCoaching.tsx", "components/VocabList.tsx", "components/ProgressChart.tsx"]) {
     it(file, () => {
       const code = codeOnly(read(file));
       assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB/);
@@ -221,5 +221,102 @@ describe("Phase 4: Task 2 and the full test", () => {
   it("exam mode hides the Task 2 checklist on the single-task screen", () => {
     const code = read("app/write/[attemptId]/page.tsx");
     assert.match(code, /showParts=\{attempt\.mode !== "exam"\}/);
+  });
+});
+
+for (const file of ["lib/db/progress.ts", "lib/db/vocab.ts"]) {
+  describe(`${file} scopes every statement to the caller`, () => {
+    const source = codeOnly(read(file));
+    const fns = [...source.matchAll(/export async function (\w+)\(/g)];
+
+    it("found the queries", () => assert.ok(fns.length >= 4));
+
+    for (const [i, fn] of fns.entries()) {
+      it(`${fn[1]}() uses its userId in the query`, () => {
+        const end = i + 1 < fns.length ? fns[i + 1].index : source.length;
+        const body = source.slice(fn.index, end);
+        const uses = (body.match(/\buserId\b/g) ?? []).length;
+        assert.ok(uses >= 2, `${fn[1]} takes userId but does not filter by it`);
+      });
+    }
+  });
+}
+
+describe("Phase 5: a new target band changes the coaching, never the scores", () => {
+  const retarget = codeOnly(read("app/api/attempts/[id]/retarget/route.ts"));
+
+  it("retarget: session, then the coaching claim, then the allowance, then Gemini", () => {
+    const session = retarget.search(/\brequireUser\(/);
+    const claim = retarget.search(/\bclaimCoaching\(userId, evaluation\.id, targetBand\)/);
+    const allowance = retarget.search(/\bconsumeDailyAllowance\(/);
+    const gemini = Math.min(retarget.search(/\bcoachTask1\(/), retarget.search(/\bcoachTask2\(/));
+    assert.ok(session >= 0 && claim > session && allowance > claim && gemini > allowance);
+  });
+
+  it("retarget never marks: no marking pass, no new evaluation, no marking claim", () => {
+    assert.doesNotMatch(retarget, /\bmarkTask[12]\(|\bsaveEvaluation\(|\bclaimMarking\(|\bgenerateJson\(/);
+  });
+
+  it("retarget: every failure after the claim releases it (which restores the previous coaching)", () => {
+    const catchBlock = retarget.slice(retarget.lastIndexOf("catch (error)"));
+    assert.match(catchBlock, /releaseCoaching\(userId, evaluationId\)/);
+    const releases = (retarget.match(/\breleaseCoaching\(/g) ?? []).length;
+    assert.ok(releases >= 3, "the allowance refusal, the missing prompt and the catch each release");
+  });
+
+  it("retarget coaches at the requested band, and the attempt's target follows it", () => {
+    assert.match(retarget, /coachTask2\(\{\s*targetBand,/);
+    assert.match(retarget, /coachTask1\(\{\s*targetBand,/);
+    assert.match(retarget, /saveCoaching\(userId, \{ evaluationId: evaluation\.id, attemptId: id, targetBand, model, coaching \}\)/);
+  });
+
+  it("saveCoaching writes the coaching, the attempt's target, mistakes and vocabulary, never the scores", () => {
+    const source = codeOnly(read("lib/db/writing.ts"));
+    const start = source.indexOf("export async function saveCoaching");
+    const body = source.slice(start, source.indexOf("\n}\n", start));
+    assert.ok(body.includes("await db.batch(statements)"), "the slice covers the whole function");
+    assert.doesNotMatch(body, /criteria|taskBand:|task_band|capsApplied|claimCheck/);
+    assert.match(body, /\.set\(\{ coaching: ready \}\)/);
+    assert.match(body, /\.set\(\{ targetBand: input\.targetBand/);
+    assert.match(body, /db\.delete\(mistakes\)\.where\(and\(eq\(mistakes\.attemptId, input\.attemptId\), eq\(mistakes\.userId, userId\)\)\)/);
+  });
+
+  it("the marking passes never see a target band", () => {
+    for (const file of ["lib/marking/task1.ts", "lib/marking/task2.ts"]) {
+      const source = codeOnly(read(file));
+      const mark = source.indexOf("export async function mark");
+      const coachSection = source.indexOf("COACHING_SYSTEM");
+      assert.ok(mark >= 0 && coachSection > 0, file);
+      const markBody = source.slice(mark, source.indexOf("\n}\n", mark));
+      assert.doesNotMatch(markBody, /targetBand|TARGET/i, `${file}: the mark function must not mention the target`);
+    }
+  });
+});
+
+describe("Phase 5: rewrite and compare, progress, mistakes, vocabulary", () => {
+  it("a rewrite copies only the caller's own submitted answer", () => {
+    const source = codeOnly(read("lib/db/writing.ts"));
+    const body = source.slice(source.indexOf("export async function createRewrite"));
+    assert.match(body, /join attempts s on s\.id = \$\{input\.sourceAttemptId\} and s\.user_id = u\.id and s\.final_text is not null/);
+    assert.match(body, /'practice'::attempt_mode/);
+  });
+
+  it("the vocab routes carry no Gemini call and no allowance", () => {
+    for (const file of ["app/api/vocab/route.ts", "app/api/vocab/[id]/route.ts"]) {
+      const code = codeOnly(read(file));
+      assert.doesNotMatch(code, /consumeDailyAllowance|generateJson|markTask|coachTask/, file);
+    }
+  });
+
+  it("every progress chart has a table of the same numbers beside it", () => {
+    const page = read("app/progress/page.tsx");
+    const charts = (page.match(/<ProgressChart /g) ?? []).length;
+    const tables = (page.match(/<table className="data-table/g) ?? []).length;
+    assert.ok(charts >= 2 && tables >= charts, `${charts} charts, ${tables} tables`);
+    assert.match(read("components/ProgressChart.tsx"), /className="chart" aria-hidden="true"/);
+  });
+
+  it("the Writing band on the progress page comes from fullTestWritingBand", () => {
+    assert.match(codeOnly(read("lib/db/progress.ts")), /fullTestWritingBand\(task1, task2\)/);
   });
 });

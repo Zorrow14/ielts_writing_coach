@@ -3,12 +3,10 @@
 /**
  * Primary navigation.
  *
- *   Phones (< 48rem): a bottom tab bar - Home, Settings (and Admin for an
- *   admin), More. Thumbs reach the bottom of the screen, not the top. "More"
- *   opens a sheet with the theme switch and sign-out.
- *
- *   Phase 1 has only these pages. Later phases add History, Progress,
- *   Mistakes, Vocabulary and Library (plan: "Pages and user flow").
+ *   Phones (< 48rem): a bottom tab bar - Home, Progress, Settings (and Admin
+ *   for an admin), More. Thumbs reach the bottom of the screen, not the top.
+ *   "More" opens a sheet with Mistakes, Vocabulary, the theme switch and
+ *   sign-out.
  *
  *   Wider screens: a left sidebar with every destination, the theme switch
  *   and sign-out.
@@ -34,11 +32,14 @@ import ThemeToggle, { useThemeChoice } from "./ThemeToggle";
 type Destination = { href: string; label: string; icon: IconName };
 
 const HOME: Destination = { href: "/", label: "Home", icon: "home" };
+const PROGRESS: Destination = { href: "/progress", label: "Progress", icon: "chart" };
+const MISTAKES: Destination = { href: "/mistakes", label: "Mistakes", icon: "target" };
+const VOCAB: Destination = { href: "/vocab", label: "Vocabulary", icon: "book" };
 const SETTINGS: Destination = { href: "/settings", label: "Settings", icon: "sliders" };
 const ADMIN: Destination = { href: "/admin", label: "Admin", icon: "shield" };
 
 /** What the "More" sheet holds; the More tab is active on any of these. */
-const MORE: Destination[] = [];
+const MORE: Destination[] = [MISTAKES, VOCAB];
 
 /** Pages a signed-out visitor can see; the nav has nowhere to take them. */
 const PUBLIC_PATHS = [
@@ -131,7 +132,9 @@ export default function Nav({
           Writing Coach
         </Link>
 
-        <ul className="nav__list">{(isAdmin ? [HOME, ADMIN] : [HOME]).map(link)}</ul>
+        <ul className="nav__list">
+          {(isAdmin ? [HOME, PROGRESS, MISTAKES, VOCAB, ADMIN] : [HOME, PROGRESS, MISTAKES, VOCAB]).map(link)}
+        </ul>
 
         <div className="nav__footer">
           <ul className="nav__list">{link(SETTINGS)}</ul>
@@ -142,7 +145,7 @@ export default function Nav({
 
       {/* ---- Bottom tab bar: phones ---- */}
       <ul className="nav__tabs">
-        {(isAdmin ? [HOME, SETTINGS, ADMIN] : [HOME, SETTINGS]).map(tab)}
+        {(isAdmin ? [HOME, PROGRESS, SETTINGS, ADMIN] : [HOME, PROGRESS, SETTINGS]).map(tab)}
         <li>
           <button
             type="button"

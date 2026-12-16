@@ -148,5 +148,11 @@ export function settingsMessageFor(params: {
   if (linked !== undefined && has(PROVIDER_NAMES, linked)) {
     return { kind: "notice", text: `${PROVIDER_NAMES[linked as keyof typeof PROVIDER_NAMES]} is now linked to your account.` };
   }
+  if (first(params.notice) === "target_saved") {
+    return {
+      kind: "notice",
+      text: "Target band saved. New answers are coached towards it; to change an answer you already wrote, use its results page.",
+    };
+  }
   return null;
 }

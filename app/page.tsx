@@ -14,8 +14,8 @@ import { signOutAction } from "./actions";
  * Dashboard (plan: "Pages and user flow", `/`).
  *
  * Today's usage against the daily limits, the latest results (Task 1 and
- * Task 2), and the three ways in: Task 1 (Phase 2 and 3), Task 2 and the full
- * test (Phase 4).
+ * Task 2), the three ways in: Task 1 (Phase 2 and 3), Task 2 and the full
+ * test (Phase 4), and links to progress, mistakes and vocabulary (Phase 5).
  *
  * If the database is unreachable the page still renders, without the numbers.
  */
@@ -65,6 +65,13 @@ function greeting(now: Date): string {
   if (hour < 18) return "Good afternoon";
   return "Good evening";
 }
+
+/** Phase 5's pages: what the learner has done so far. */
+const REVIEW = [
+  { href: "/progress", title: "Progress", blurb: "Your band for each criterion over time, Task 1 and Task 2.", icon: "chart" },
+  { href: "/mistakes", title: "Mistakes", blurb: "The corrections you keep needing, grouped by category.", icon: "target" },
+  { href: "/vocab", title: "Vocabulary", blurb: "Phrases saved from your feedback, plus your own.", icon: "book" },
+] as const;
 
 const TASKS: ReadonlyArray<{
   key: string;
@@ -236,6 +243,25 @@ export default async function Home() {
                 </span>
               </div>
               )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="home__parts" aria-labelledby="review-title">
+        <h2 id="review-title">Look back</h2>
+        <ul className="part-list" role="list">
+          {REVIEW.map((item) => (
+            <li key={item.href}>
+              <Link href={item.href} className="card card--link part-card">
+                <span className="part-card__number" aria-hidden="true">
+                  <Icon name={item.icon} />
+                </span>
+                <span className="part-card__text">
+                  <span className="part-card__title">{item.title}</span>
+                  <span className="muted">{item.blurb}</span>
+                </span>
+              </Link>
             </li>
           ))}
         </ul>

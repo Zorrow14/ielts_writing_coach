@@ -151,7 +151,13 @@ describe("data access always filters by user", () => {
    * module here as the phases add them (prompts, attempts, evaluations,
    * progress, mistakes, vocabulary).
    */
-  const DATA_FILES = [join("lib", "db", "account.ts"), join("lib", "db", "writing.ts"), join("lib", "db", "full-tests.ts")];
+  const DATA_FILES = [
+    join("lib", "db", "account.ts"),
+    join("lib", "db", "writing.ts"),
+    join("lib", "db", "full-tests.ts"),
+    join("lib", "db", "progress.ts"),
+    join("lib", "db", "vocab.ts"),
+  ];
 
   for (const rel of DATA_FILES) {
     it(rel, () => {

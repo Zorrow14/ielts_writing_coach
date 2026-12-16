@@ -1,18 +1,21 @@
 /**
- * Settings: account, sign-in methods, password, export and deletion.
+ * Settings: target band, account, sign-in methods, password, export and
+ * deletion.
  *
  * Plain forms posting to server actions, so everything works without
- * JavaScript. The page shows identity and account facts only, never anything
- * the person practised.
+ * JavaScript. The page shows the coaching preference and account facts only,
+ * never anything the person practised.
  */
 import Link from "next/link";
 import Icon from "@/components/Icon";
+import SegmentedField from "@/components/SegmentedField";
 import { settingsMessageFor } from "@/lib/auth/messages";
 import { requirePageUser } from "@/lib/auth/session";
 import { DAY_FORMAT } from "@/lib/time";
 import {
   changePasswordAction,
   deleteAccountAction,
+  setTargetBandAction,
   startLinkAction,
 } from "./actions";
 import { loadSettingsPage } from "./data";
@@ -28,6 +31,13 @@ const METHOD_LABEL = {
 
 const PROVIDER_LABEL = { google: "Google" } as const;
 
+const TARGET_OPTIONS = [
+  { value: "7.0", label: "7" },
+  { value: "7.5", label: "7.5" },
+  { value: "8.0", label: "8" },
+  { value: "9.0", label: "9" },
+] as const;
+
 export default async function SettingsPage({
   searchParams,
 }: {
@@ -39,7 +49,7 @@ export default async function SettingsPage({
   }>;
 }) {
   await requirePageUser();
-  const [{ summary, linkable }, query] = await Promise.all([
+  const [{ summary, linkable, targetBand }, query] = await Promise.all([
     loadSettingsPage(),
     searchParams,
   ]);
@@ -68,6 +78,23 @@ export default async function SettingsPage({
           </p>
         )
       ) : null}
+
+      <section className="card settings-section" aria-labelledby="target-title">
+        <h2 id="target-title">Target band</h2>
+        <p className="muted">
+          The band your feedback aims at: the top fixes, the paragraph rewrite and the model answer. Your scores do not
+          depend on it; marking never sees your target.
+        </p>
+        <form action={setTargetBandAction} className="settings-form">
+          <SegmentedField name="targetBand" legend="Coach me towards band" options={TARGET_OPTIONS} value={targetBand} />
+          <div className="settings-actions">
+            <button type="submit" className="button">
+              Save target band
+            </button>
+          </div>
+        </form>
+        <p className="muted">New answers use it. To see an answer you already wrote coached at another band, open its results.</p>
+      </section>
 
       <section className="card settings-section" aria-labelledby="account-title">
         <h2 id="account-title">Account</h2>
@@ -188,9 +215,8 @@ export default async function SettingsPage({
       <section className="card settings-section" aria-labelledby="data-title">
         <h2 id="data-title">Your data</h2>
         <p className="muted">
-          One JSON file with your profile, practice sessions, transcripts, feedback,
-          mistakes and vocabulary notebook. It never includes passwords or audio, which
-          is never stored.
+          One JSON file with your profile, prompts, answers, feedback, full tests, mistakes
+          and vocabulary notebook. It never includes passwords.
         </p>
         <div className="settings-actions">
           <a className="button button--quiet" href="/api/account/export" download>

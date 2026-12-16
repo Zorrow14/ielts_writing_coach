@@ -30,6 +30,8 @@ import {
 } from "@/lib/auth/settings-forms";
 import { dbCall } from "@/lib/db-guard";
 import { AccountDeleteContention, deleteAccount } from "@/lib/db/account";
+import { TARGET_BANDS } from "@/lib/marking/bands";
+import { setDefaultTargetBand } from "@/lib/db/writing";
 import {
   getAccountSummary,
   getPasswordHash,
@@ -109,6 +111,28 @@ export async function changePasswordAction(form: FormData): Promise<void> {
     await signOut({ redirectTo: result.to });
   }
   redirect(outcome(log, result.to));
+}
+
+/**
+ * Saves the default target band (Phase 5). New attempts copy it; answers
+ * already written keep theirs and are coached again from their results page.
+ */
+export async function setTargetBandAction(form: FormData): Promise<void> {
+  const log = new RequestLog("/settings", "POST");
+  const user = await requirePageUser();
+  log.setUser(user.id);
+
+  const value = formString(form, "targetBand", 8);
+  const targetBand = TARGET_BANDS.find((band) => band === value);
+  if (!targetBand) redirect(outcome(log, "/settings?error=invalid_input"));
+
+  try {
+    await dbCall("settings.targetBand.save", () => setDefaultTargetBand(user.id, targetBand));
+  } catch (error) {
+    failed("settings_target_failed", error);
+  }
+  log.finish(new Response(null, { status: 303 }));
+  redirect("/settings?notice=target_saved#target-title");
 }
 
 export async function deleteAccountAction(form: FormData): Promise<void> {

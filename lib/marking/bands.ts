@@ -34,6 +34,22 @@ export function criterionLabels(task: "task1" | "task2"): Readonly<Record<Criter
   return task === "task2" ? TASK2_CRITERION_LABEL : CRITERION_LABEL;
 }
 
+/** The examiners' abbreviations, for table columns: TA (Task 1) or TR (Task 2), CC, LR, GRA. */
+export function criterionShort(task: "task1" | "task2"): Readonly<Record<Criterion, string>> {
+  return {
+    task_achievement: task === "task2" ? "TR" : "TA",
+    coherence_cohesion: "CC",
+    lexical_resource: "LR",
+    grammatical_range_accuracy: "GRA",
+  };
+}
+
+/** A change between two bands as signed text: "+0.5", "−1.0", "±0". */
+export function formatDelta(delta: number): string {
+  if (Math.abs(delta) < 1e-9) return "±0";
+  return delta > 0 ? `+${delta.toFixed(1)}` : `−${Math.abs(delta).toFixed(1)}`;
+}
+
 export function countWords(text: string): number {
   const trimmed = text.trim();
   return trimmed ? trimmed.split(/\s+/).length : 0;
@@ -69,6 +85,15 @@ export function taskBand(bands: Readonly<Record<Criterion, number>>): number {
 export function writingBand(task1: number, task2: number): number {
   return roundHalfBand((task1 + 2 * task2) / 3);
 }
+
+/**
+ * Target bands the app coaches towards (plan: 7, 7.5, 8 and 9), as stored in
+ * users.target_band and attempts.target_band. lib/db/schema.ts keeps its own
+ * copy for the check constraints (a unit test keeps the two equal); this one
+ * is safe to import in the browser.
+ */
+export const TARGET_BANDS = ["7.0", "7.5", "8.0", "9.0"] as const;
+export type TargetBand = (typeof TARGET_BANDS)[number];
 
 /** The band shown as text, always with one decimal: "6.5", "7.0". */
 export function formatBand(band: number): string {

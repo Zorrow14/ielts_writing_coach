@@ -13,8 +13,10 @@
  * killed by the platform never clears its own claim).
  */
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { getDb } from "./index";
-import { attempts, evaluations, mistakes, prompts, users, vocabNotebook } from "./schema";
+import { attempts, evaluations, mistakes, prompts, users } from "./schema";
+import type { Criterion } from "../marking/bands";
 import type { KeyFeature } from "../task1/spec";
 import type { Task1Subtype, VisualSpec } from "../task1/visual";
 import type { Task2AnswerKey, Task2Type } from "../task2/spec";
@@ -364,31 +366,48 @@ export async function latestEvaluation(userId: string, attemptId: string): Promi
   };
 }
 
-/** pending (or an abandoned running) -> running. Null when someone else holds it or it is done. */
-export async function claimCoaching(userId: string, evaluationId: string): Promise<boolean> {
-  const running: StoredCoaching = { status: "running", startedAt: new Date().toISOString() };
+/**
+ * Claims the coaching run: pending (or an abandoned running) -> running.
+ * False when someone else holds it or it is done.
+ *
+ * With `retargetTo` (Phase 5: coaching again at a new target band), a ready
+ * coaching at a different target can be claimed too. It is kept in
+ * `previous`, so releaseCoaching can put it back if the new run fails. The
+ * scores (criteria, task_band) are never touched.
+ */
+export async function claimCoaching(userId: string, evaluationId: string, retargetTo?: string): Promise<boolean> {
+  const startedAt = new Date().toISOString();
+  const status = sql`${evaluations.coaching}->>'status'`;
+  const claimable = [
+    sql`${status} = 'pending'`,
+    sql`(${status} = 'running' and (${evaluations.coaching}->>'startedAt')::timestamptz < now() - make_interval(secs => ${CLAIM_TIMEOUT_SEC}))`,
+  ];
+  if (retargetTo !== undefined) {
+    claimable.push(sql`(${status} = 'ready' and (${evaluations.coaching}->>'targetBand')::numeric <> ${retargetTo}::numeric)`);
+  }
   const rows = await getDb()
     .update(evaluations)
-    .set({ coaching: running })
-    .where(
-      and(
-        eq(evaluations.id, evaluationId),
-        eq(evaluations.userId, userId),
-        or(
-          sql`${evaluations.coaching}->>'status' = 'pending'`,
-          sql`(${evaluations.coaching}->>'status' = 'running' and (${evaluations.coaching}->>'startedAt')::timestamptz < now() - make_interval(secs => ${CLAIM_TIMEOUT_SEC}))`,
-        ),
-      ),
-    )
+    .set({
+      coaching: sql`jsonb_strip_nulls(jsonb_build_object(
+        'status', 'running',
+        'startedAt', ${startedAt}::text,
+        'previous', case ${status}
+          when 'ready' then ${evaluations.coaching}
+          when 'running' then ${evaluations.coaching}->'previous'
+        end
+      ))`,
+    })
+    .where(and(eq(evaluations.id, evaluationId), eq(evaluations.userId, userId), or(...claimable)))
     .returning({ id: evaluations.id });
   return rows.length > 0;
 }
 
+/** running -> the coaching it replaced (a re-coach), or pending (a first run). */
 export async function releaseCoaching(userId: string, evaluationId: string): Promise<void> {
   const pending: StoredCoaching = { status: "pending" };
   await getDb()
     .update(evaluations)
-    .set({ coaching: pending })
+    .set({ coaching: sql`coalesce(${evaluations.coaching}->'previous', ${JSON.stringify(pending)}::jsonb)` })
     .where(
       and(
         eq(evaluations.id, evaluationId),
@@ -398,9 +417,28 @@ export async function releaseCoaching(userId: string, evaluationId: string): Pro
     );
 }
 
+/** Vocabulary from coaching, without phrases the notebook already holds or repeats in the list. */
+function uniqueVocabulary(vocabulary: CoachingOutput["vocabulary"]): CoachingOutput["vocabulary"] {
+  const seen = new Set<string>();
+  return vocabulary.filter((v) => {
+    const key = v.phrase.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /**
  * Stores coaching and feeds the mistakes list and the vocabulary notebook, in
  * one transaction, so a retry never leaves half of it behind.
+ *
+ * The same call serves a first coaching and a re-coach at a new target band:
+ *   - the attempt's target_band becomes the coaching's target;
+ *   - this attempt's mistakes are replaced, so the mistake log never counts
+ *     one essay's errors twice;
+ *   - vocabulary is only ever added, and a phrase already in the notebook
+ *     (any case) is not added again.
+ * The evaluation's scores are not part of this statement.
  */
 export async function saveCoaching(
   userId: string,
@@ -419,34 +457,57 @@ export async function saveCoaching(
     model: input.model,
     ...input.coaching,
   };
-  const update = db
-    .update(evaluations)
-    .set({ coaching: ready })
-    .where(and(eq(evaluations.id, input.evaluationId), eq(evaluations.userId, userId)));
+  const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+    db
+      .update(evaluations)
+      .set({ coaching: ready })
+      .where(and(eq(evaluations.id, input.evaluationId), eq(evaluations.userId, userId))),
+    db
+      .update(attempts)
+      .set({ targetBand: input.targetBand, updatedAt: sql`now()` })
+      .where(and(eq(attempts.id, input.attemptId), eq(attempts.userId, userId))),
+    db.delete(mistakes).where(and(eq(mistakes.attemptId, input.attemptId), eq(mistakes.userId, userId))),
+  ];
+  // Inserted through the attempt, so a row can only ever hang off the caller's own attempt.
   const mistakeRows = input.coaching.corrections.map((c) => ({
-    userId,
-    attemptId: input.attemptId,
     category: c.category,
     original: c.original,
     correction: c.correction,
     explanation: c.reason || null,
   }));
-  const vocabRows = input.coaching.vocabulary.map((v) => ({
-    userId,
-    phrase: v.phrase,
+  if (mistakeRows.length > 0) {
+    statements.push(
+      db.execute(sql`
+        insert into mistakes (user_id, attempt_id, category, original, correction, explanation)
+        select a.user_id, a.id, m.category::mistake_category, m.original, m.correction, m.explanation
+        from attempts a
+        cross join jsonb_to_recordset(${JSON.stringify(mistakeRows)}::jsonb)
+          as m(category text, original text, correction text, explanation text)
+        where a.id = ${input.attemptId} and a.user_id = ${userId}
+      `),
+    );
+  }
+  const vocabRows = uniqueVocabulary(input.coaching.vocabulary).map((v) => ({
+    phrase: v.phrase.trim(),
     meaning: v.meaning || null,
     example: v.example || null,
-    sourceAttemptId: input.attemptId,
   }));
-  if (mistakeRows.length > 0 && vocabRows.length > 0) {
-    await db.batch([update, db.insert(mistakes).values(mistakeRows), db.insert(vocabNotebook).values(vocabRows)]);
-  } else if (mistakeRows.length > 0) {
-    await db.batch([update, db.insert(mistakes).values(mistakeRows)]);
-  } else if (vocabRows.length > 0) {
-    await db.batch([update, db.insert(vocabNotebook).values(vocabRows)]);
-  } else {
-    await update;
+  if (vocabRows.length > 0) {
+    statements.push(
+      db.execute(sql`
+        insert into vocab_notebook (user_id, phrase, meaning, example, source_attempt_id)
+        select a.user_id, v.phrase, v.meaning, v.example, a.id
+        from attempts a
+        cross join jsonb_to_recordset(${JSON.stringify(vocabRows)}::jsonb) as v(phrase text, meaning text, example text)
+        where a.id = ${input.attemptId} and a.user_id = ${userId}
+          and not exists (
+            select 1 from vocab_notebook n
+            where n.user_id = ${userId} and lower(n.phrase) = lower(v.phrase)
+          )
+      `),
+    );
   }
+  await db.batch(statements);
 }
 
 // ---------------------------------------------------------------------------
@@ -492,4 +553,137 @@ export async function recentAttempts(userId: string, limit = 5): Promise<RecentA
 export async function defaultTargetBand(userId: string): Promise<string | null> {
   const [row] = await getDb().select({ targetBand: users.targetBand }).from(users).where(eq(users.id, userId)).limit(1);
   return row?.targetBand ?? null;
+}
+
+/**
+ * Sets the user's default target band. New attempts copy it; existing
+ * attempts keep theirs (a marked answer is coached again at a new target from
+ * its results page instead).
+ */
+export async function setDefaultTargetBand(userId: string, targetBand: string): Promise<boolean> {
+  const rows = await getDb()
+    .update(users)
+    .set({ targetBand })
+    .where(eq(users.id, userId))
+    .returning({ id: users.id });
+  return rows.length > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Rewrite and compare (Phase 5)
+// ---------------------------------------------------------------------------
+
+/**
+ * Starts a rewrite: a new practice attempt on the same prompt, its draft
+ * filled with the answer it rewrites, at the user's current default target
+ * band. One statement; a source that is not the user's, or not yet
+ * submitted, inserts nothing (null).
+ *
+ * Attempts are linked by prompt only, so "your attempts at this prompt" also
+ * includes a fresh start on the same prompt; no extra column is needed.
+ */
+export async function createRewrite(
+  userId: string,
+  input: { sourceAttemptId: string; timeLimits: Readonly<Record<TaskType, number>> },
+): Promise<string | null> {
+  const result = await getDb().execute(sql`
+    insert into attempts (user_id, prompt_id, mode, target_band, time_limit_sec, draft_text)
+    select u.id, s.prompt_id, 'practice'::attempt_mode, u.target_band,
+      case p.task_type when 'task1' then ${input.timeLimits.task1}::integer else ${input.timeLimits.task2}::integer end,
+      s.final_text
+    from users u
+    join attempts s on s.id = ${input.sourceAttemptId} and s.user_id = u.id and s.final_text is not null
+    join prompts p on p.id = s.prompt_id and (p.user_id = u.id or p.user_id is null)
+    where u.id = ${userId}
+    returning id
+  `);
+  const row = result.rows[0] as { id?: string } | undefined;
+  return row?.id ?? null;
+}
+
+export type CriterionBands = Record<Criterion, number>;
+
+export type PromptAttempt = {
+  id: string;
+  mode: AttemptMode;
+  createdAt: Date;
+  submittedAt: Date | null;
+  wordCount: number | null;
+  finalText: string;
+  taskBand: number;
+  bands: CriterionBands;
+};
+
+/** The four criterion bands (after caps) out of a stored criteria object. */
+export function bandsOf(criteria: unknown): CriterionBands {
+  const c = criteria as StoredCriteria;
+  return {
+    task_achievement: c.task_achievement.band,
+    coherence_cohesion: c.coherence_cohesion.band,
+    lexical_resource: c.lexical_resource.band,
+    grammatical_range_accuracy: c.grammatical_range_accuracy.band,
+  };
+}
+
+/** Every marked attempt the user made at one prompt, oldest first, each with its newest evaluation. */
+export async function attemptsOnPrompt(userId: string, promptId: string): Promise<PromptAttempt[]> {
+  const result = await getDb().execute(sql`
+    select a.id, a.mode, a.created_at, a.submitted_at, a.word_count, a.final_text, e.task_band, e.criteria
+    from attempts a
+    join lateral (
+      select ev.task_band, ev.criteria from evaluations ev
+      where ev.attempt_id = a.id and ev.user_id = ${userId}
+      order by ev.created_at desc limit 1
+    ) e on true
+    where a.user_id = ${userId} and a.prompt_id = ${promptId} and a.status = 'marked'
+    order by coalesce(a.submitted_at, a.created_at), a.created_at
+  `);
+  return (result.rows as Array<Record<string, unknown>>).map((r) => ({
+    id: r.id as string,
+    mode: r.mode as AttemptMode,
+    createdAt: new Date(r.created_at as string),
+    submittedAt: r.submitted_at ? new Date(r.submitted_at as string) : null,
+    wordCount: r.word_count === null ? null : Number(r.word_count),
+    finalText: (r.final_text as string | null) ?? "",
+    taskBand: Number(r.task_band),
+    bands: bandsOf(r.criteria),
+  }));
+}
+
+export type PreviousOnPrompt = {
+  id: string;
+  taskBand: number;
+  targetBand: string | null;
+  topFixes: string[];
+};
+
+/**
+ * The newest marked attempt at the same prompt made before this one, with its
+ * top fixes when its coaching is ready: what the write page shows as "last
+ * time on this prompt" during a rewrite.
+ */
+export async function previousOnPrompt(userId: string, attemptId: string): Promise<PreviousOnPrompt | null> {
+  const result = await getDb().execute(sql`
+    select s.id, e.task_band, e.coaching
+    from attempts a
+    join attempts s on s.user_id = a.user_id and s.prompt_id = a.prompt_id
+      and s.id <> a.id and s.created_at < a.created_at and s.status = 'marked'
+    join lateral (
+      select ev.task_band, ev.coaching from evaluations ev
+      where ev.attempt_id = s.id and ev.user_id = ${userId}
+      order by ev.created_at desc limit 1
+    ) e on true
+    where a.id = ${attemptId} and a.user_id = ${userId}
+    order by s.created_at desc
+    limit 1
+  `);
+  const row = result.rows[0] as { id: string; task_band: string; coaching: StoredCoaching } | undefined;
+  if (!row) return null;
+  const ready = row.coaching.status === "ready" ? row.coaching : null;
+  return {
+    id: row.id,
+    taskBand: Number(row.task_band),
+    targetBand: ready?.targetBand ?? null,
+    topFixes: ready?.topFixes ?? [],
+  };
 }

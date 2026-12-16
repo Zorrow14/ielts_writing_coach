@@ -192,13 +192,21 @@ describe("app/settings", () => {
   const code = codeOnly(actionsRaw);
   const actions = exportedActions(code);
 
-  it("finds the four actions (a rename must update this test)", () => {
+  it("finds the five actions (a rename must update this test)", () => {
     assert.deepEqual(Object.keys(actions).sort(), [
       "changePasswordAction",
       "deleteAccountAction",
       "dismissNoticeAction",
+      "setTargetBandAction",
       "startLinkAction",
     ]);
+  });
+
+  it("setTargetBand accepts only the four target bands, from the shared list", () => {
+    const body = actions.setTargetBandAction;
+    assert.match(body, /TARGET_BANDS\.find\(/);
+    assert.match(body, /if \(!targetBand\) redirect\(/);
+    assert.ok(body.indexOf("TARGET_BANDS.find(") < body.indexOf("setDefaultTargetBand("), "validate before saving");
   });
 
   it("every exported action has requirePageUser as its first await", () => {

@@ -4,6 +4,9 @@
  * checklist), the editor on the other (side by side on wide screens, stacked
  * on narrow ones). An attempt that belongs to a full test is written on the
  * full test's own screen, under its shared clock.
+ *
+ * A practice attempt at a prompt answered before (a rewrite, Phase 5) also
+ * shows the top fixes from the last marked answer. Exam mode shows no hints.
  */
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -13,7 +16,8 @@ import Task2Question from "@/components/Task2Question";
 import WritingEditor from "@/components/WritingEditor";
 import { requirePageUser } from "@/lib/auth/session";
 import { fullTestForAttempt } from "@/lib/db/full-tests";
-import { getAttempt, getPrompt } from "@/lib/db/writing";
+import { getAttempt, getPrompt, previousOnPrompt } from "@/lib/db/writing";
+import { formatBand } from "@/lib/marking/bands";
 import { TASK1_MIN_WORDS, TASK1_TIME_LIMIT_SEC } from "@/lib/task1/spec";
 import { TASK2_MIN_WORDS, TASK2_TIME_LIMIT_SEC } from "@/lib/task2/spec";
 import { isUuid } from "@/lib/route-helpers";
@@ -35,7 +39,10 @@ export default async function WritePage({ params }: { params: Promise<{ attemptI
   if (attempt.status !== "drafting") redirect(`/results/${attempt.id}`);
   const test = await fullTestForAttempt(user.id, attempt.id);
   if (test) redirect(`/test/${test.id}`);
-  const prompt = await getPrompt(user.id, attempt.promptId);
+  const [prompt, previous] = await Promise.all([
+    getPrompt(user.id, attempt.promptId),
+    attempt.mode === "practice" ? previousOnPrompt(user.id, attempt.id) : Promise.resolve(null),
+  ]);
   if (!prompt) notFound();
 
   const task2 = prompt.taskType === "task2";
@@ -67,6 +74,22 @@ export default async function WritePage({ params }: { params: Promise<{ attemptI
               <Task1Visual specs={prompt.specs} />
             </>
           )}
+          {previous && previous.topFixes.length > 0 ? (
+            <div className="panel write__previous">
+              <h2 className="eyebrow">
+                Last time on this prompt: band {formatBand(previous.taskBand)} ·{" "}
+                <Link href={`/results/${previous.id}`}>results</Link>
+              </h2>
+              <p className="muted">
+                Fixes to make{previous.targetBand ? ` for band ${formatBand(Number(previous.targetBand))}` : ""}:
+              </p>
+              <ol className="bullets bullets--ranked">
+                {previous.topFixes.map((fix, i) => (
+                  <li key={i}>{fix}</li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
         </section>
         <section className="card write__answer" aria-label="Your answer">
           <WritingEditor
