@@ -110,7 +110,7 @@ export default function PrivacyPage() {
         <p>
           The person who runs the app also operates the database, so they can
           technically read everything stored in it. They do so only to run and
-          repair the service. (Draft statement: the owner to confirm.)
+          repair the service.
         </p>
       </section>
 
