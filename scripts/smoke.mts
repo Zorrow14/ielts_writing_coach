@@ -84,7 +84,9 @@ try {
   console.log(`  model accepted: ${result.model}`);
   console.log(`  requested:      ${process.env.GEMINI_TEXT_MODEL}`);
   console.log(`  output:         ${JSON.stringify(result.data)}\n`);
-  process.exit(0);
+  // exitCode, not process.exit(): exiting with a socket still closing trips a
+  // libuv assertion on Windows (seen 16 Dec 2026).
+  process.exitCode = 0;
 } catch (error) {
   if (error instanceof GeminiCallError) {
     console.error(`\n  smoke: FAILED (${error.kind}${error.status ? `, HTTP ${error.status}` : ""}): ${error.message}\n`);
@@ -94,5 +96,5 @@ try {
     // The name only: a raw message could in principle echo request details.
     console.error(`\n  smoke: FAILED (${error instanceof Error ? error.name : "error"})\n`);
   }
-  process.exit(1);
+  process.exitCode = 1;
 }

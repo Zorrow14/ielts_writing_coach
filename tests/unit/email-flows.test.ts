@@ -127,7 +127,9 @@ describe("signup email flow", () => {
   });
 
   it("with the production sender (no provider chosen) it reports email_unavailable and throws nothing", async () => {
-    const { deps } = signupDeps({ sender: getEmailSender() });
+    // An explicit empty env: with the real one, Gmail credentials in it would
+    // send real mail (happened once, 16 Dec 2026, run with --env-file).
+    const { deps } = signupDeps({ sender: getEmailSender({}) });
     assert.equal(await signupEmailFlow(deps, input), "email_unavailable");
   });
 
@@ -177,7 +179,7 @@ describe("reset email flow", () => {
 
 describe("email sender seam", () => {
   it("the real sender refuses with a fixed error that names nothing", async () => {
-    const sender = getEmailSender();
+    const sender = getEmailSender({});
     assert.ok(sender instanceof UnavailableEmailSender);
     await assert.rejects(
       () => sender.send({ to: "a@example.test", subject: "s", text: "t" }),

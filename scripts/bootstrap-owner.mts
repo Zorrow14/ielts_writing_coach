@@ -41,9 +41,22 @@ function newInviteCode(): { display: string; codeHash: string } {
   };
 }
 
+/**
+ * Ends the run with an exit code. It throws instead of calling process.exit(),
+ * which trips a libuv assertion on Windows once a connection exists; the
+ * handler at the bottom sets process.exitCode.
+ */
+class Stop extends Error {
+  code: number;
+  constructor(code: number) {
+    super("stop");
+    this.code = code;
+  }
+}
+
 function die(message: string, code: number): never {
   console.error(`bootstrap: ${message}`);
-  process.exit(code);
+  throw new Stop(code);
 }
 
 async function main(): Promise<void> {
@@ -114,4 +127,9 @@ async function main(): Promise<void> {
   console.log(`  result          : ${id} is now admin\n`);
 }
 
-await main();
+try {
+  await main();
+} catch (error) {
+  if (!(error instanceof Stop)) throw error;
+  process.exitCode = error.code;
+}
