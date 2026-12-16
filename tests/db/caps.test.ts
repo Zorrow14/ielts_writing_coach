@@ -72,7 +72,7 @@ describe("consumeDailyAllowance order and refunds", { skip }, () => {
     assert.equal(third.limit, "marks");
     assert.equal(third.cap, 2);
     assert.equal(third.used, 2);
-    assert.equal(third.message, "You've used today's 2 marked answers. The limit resets at midnight UTC.");
+    assert.equal(third.message, "You've used today's 2 essay markings. The limit resets at midnight UTC.");
 
     const used = await usage(u);
     assert.equal(used.day, 2, "the refused call's day unit was given back");
@@ -281,7 +281,7 @@ describe("caps that can close", { skip }, () => {
     assert.equal(r.limit, "marks");
     assert.equal(r.cap, 0);
     assert.equal(r.used, 0);
-    assert.equal(r.message, "You've used today's 0 marked answers. The limit resets at midnight UTC.");
+    assert.equal(r.message, "You've used today's 0 essay markings. The limit resets at midnight UTC.");
     const used = await usage(u);
     assert.equal(used.day, 0, "day unit refunded");
     assert.equal(used.day_mark, 0);

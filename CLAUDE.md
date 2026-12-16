@@ -4,7 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-**Current phase: Phase 1, Foundation: code done, not yet deployed.** Local git repo on `main`; the owner adds the GitHub remote. Built: the full Drizzle schema (`drizzle/0000_init.sql`), auth, limits, the Gemini wrapper, `npm run smoke`, an empty dashboard, settings, admin, export and deletion. Lint, typecheck, offline tests and build pass. Still open: a Neon dev branch and `db:migrate` (DB tests have not run yet), a live `npm run smoke`, Google OAuth, the Vercel project, the deploy, and the first admin via `npm run bootstrap`. Keep this section in step with what actually exists, and update the plan when a decision in it changes.
+**Current phase: Phase 1, Foundation: code done, not yet deployed.** Local git repo on `main`, no remote yet. Built: the full Drizzle schema (`drizzle/0000_init.sql`), auth, limits, the Gemini wrapper, `npm run smoke`, an empty dashboard, settings, admin, export and deletion. Lint, typecheck, build and all tests pass, DB tests included, against the dev branch. Still open: a live `npm run smoke` (needs `GEMINI_API_KEY`), Google OAuth and Gmail SMTP values, a GitHub repo connected to Vercel, the first deploy, and the first admin via `npm run bootstrap`.
+
+Infrastructure (16 Dec 2026):
+
+- Neon project `ielts_writing_coach` (`dry-smoke-48598495`, aws-ap-southeast-1, Postgres 18). Branch `main` is production (endpoint `ep-autumn-wave-bihv1qdt`). Branch `dev` (`br-broad-cake-bit1vz3k`, endpoint `ep-plain-glitter-bi9ple9a`) is for local work and Vercel previews. Both are migrated to `0000_init`.
+- Vercel project `ielts_writing_coach` (`prj_B6FkKbx4gOFWSRrVnnUBTfbMGCLU`), functions in `sin1`. Env vars set: `DATABASE_URL` (production→main, preview→dev), `AUTH_SECRET`, `SIGNUP_MODE=invite`, `GEMINI_TEXT_MODEL`.
+- `.env.local` points at the dev branch. `db-check` prints the endpoint id, so you can confirm the target before a write. Keep this section in step with what actually exists, and update the plan when a decision in it changes.
 
 Phase 1 decisions (15 Dec 2026, also recorded in the plan):
 
@@ -45,6 +51,8 @@ npm run bootstrap -- invite|promote [--email x] [--apply]   # first admin on an 
 Scripts in `scripts/*.mts` run under Node type stripping, so anything they import from `lib/` may use only package imports plus `import type` for relative files (that is why `lib/gemini/index.ts` imports zod as a type only).
 
 Single test (speaking-app pattern): `npx tsc -p tsconfig.tests.json && node --test .testbuild/tests/unit/<file>.test.js`.
+
+DB tests read `DATABASE_URL` from the environment only, not from `.env.local`. To run everything against the dev branch: `node scripts/clean-testbuild.mjs && npx tsc -p tsconfig.tests.json && node --env-file=.env.local --test ".testbuild/tests/**/*.test.js"`. Don't use `NODE_OPTIONS=--env-file=...` with npm on Windows: it breaks npm itself.
 
 Gate before calling any phase done: `npm run lint && npm run typecheck && npm run test && npm run build`. Before a deploy, run `npm run db:check` against production. Migrate production first, then merge. `db:migrate` writes to whatever `DATABASE_URL` points at, so use a Neon dev branch locally.
 

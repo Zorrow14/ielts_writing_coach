@@ -81,11 +81,11 @@ describe("exportAccount columns", { skip }, () => {
     // is derived from emailVerifiedAt.
     assert.deepEqual(
       Object.keys(out.profile).sort(),
-      ["createdAt", "email", "emailVerified", "role", "signInMethods"],
+      ["createdAt", "email", "emailVerified", "role", "signInMethods", "targetBand"],
     );
     assert.deepEqual(
       [...EXPORTED_COLUMNS.users].sort(),
-      ["createdAt", "email", "emailVerifiedAt", "role"],
+      ["createdAt", "email", "emailVerifiedAt", "role", "targetBand"],
     );
     assert.equal(out.profile.emailVerified, true);
   });
