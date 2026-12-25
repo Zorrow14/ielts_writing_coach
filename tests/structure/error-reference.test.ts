@@ -23,7 +23,9 @@ const API_ERROR_SITES: ReadonlyArray<readonly string[]> = [
   ["components", "FullTestWriter.tsx"],
   ["components", "FinishTest.tsx"],
   ["components", "RewriteButton.tsx"],
-  ["components", "RetargetCoaching.tsx"],
+  ["components", "Reanalysis.tsx"],
+  ["components", "DeleteAttempt.tsx"],
+  ["components", "Task1Upload.tsx"],
   ["components", "VocabList.tsx"],
 ];
 

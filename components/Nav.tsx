@@ -5,7 +5,7 @@
  *
  *   Phones (< 48rem): a bottom tab bar - Home, Progress, Settings (and Admin
  *   for an admin), More. Thumbs reach the bottom of the screen, not the top.
- *   "More" opens a sheet with Mistakes, Vocabulary, the theme switch and
+ *   "More" opens a sheet with History, Mistakes, Vocabulary, the theme switch and
  *   sign-out.
  *
  *   Wider screens: a left sidebar with every destination, the theme switch
@@ -32,6 +32,7 @@ import ThemeToggle, { useThemeChoice } from "./ThemeToggle";
 type Destination = { href: string; label: string; icon: IconName };
 
 const HOME: Destination = { href: "/", label: "Home", icon: "home" };
+const HISTORY: Destination = { href: "/history", label: "History", icon: "history" };
 const PROGRESS: Destination = { href: "/progress", label: "Progress", icon: "chart" };
 const MISTAKES: Destination = { href: "/mistakes", label: "Mistakes", icon: "target" };
 const VOCAB: Destination = { href: "/vocab", label: "Vocabulary", icon: "book" };
@@ -39,7 +40,7 @@ const SETTINGS: Destination = { href: "/settings", label: "Settings", icon: "sli
 const ADMIN: Destination = { href: "/admin", label: "Admin", icon: "shield" };
 
 /** What the "More" sheet holds; the More tab is active on any of these. */
-const MORE: Destination[] = [MISTAKES, VOCAB];
+const MORE: Destination[] = [HISTORY, MISTAKES, VOCAB];
 
 /** Pages a signed-out visitor can see; the nav has nowhere to take them. */
 const PUBLIC_PATHS = [
@@ -133,7 +134,7 @@ export default function Nav({
         </Link>
 
         <ul className="nav__list">
-          {(isAdmin ? [HOME, PROGRESS, MISTAKES, VOCAB, ADMIN] : [HOME, PROGRESS, MISTAKES, VOCAB]).map(link)}
+          {(isAdmin ? [HOME, HISTORY, PROGRESS, MISTAKES, VOCAB, ADMIN] : [HOME, HISTORY, PROGRESS, MISTAKES, VOCAB]).map(link)}
         </ul>
 
         <div className="nav__footer">

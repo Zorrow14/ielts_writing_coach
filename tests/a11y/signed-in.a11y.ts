@@ -39,12 +39,14 @@ import { users } from "../../lib/db/schema";
 import { addVocab } from "../../lib/db/vocab";
 import {
   claimCoaching,
+  claimReanalysis,
   createAttempt,
   insertTask1Prompt,
   insertTask2Prompt,
   saveCoaching,
   saveDraft,
   saveEvaluation,
+  saveRecoach,
   submitAttempt,
 } from "../../lib/db/writing";
 import { codeChecks } from "../../lib/marking/bands";
@@ -183,10 +185,38 @@ async function markedWithCoaching(userId: string, promptId: string, text: string
   assert.ok(evaluationId);
   assert.ok(await claimCoaching(userId, evaluationId));
   await saveCoaching(userId, { evaluationId, attemptId, targetBand: "7.0", model: "fixture", coaching: coaching() });
-  return attemptId;
+  return { attemptId, evaluationId };
 }
 
-type Seeded = { user: string; admin: string; pages: string[] };
+/**
+ * Phase 8: a re-mark (new scores, coached) and a re-coach at 9 (same scores),
+ * so the attempt page shows three evaluations, the compare form and the diff.
+ */
+async function reanalysed(userId: string, attemptId: string, text: string) {
+  assert.ok(await claimReanalysis(userId, attemptId));
+  const remark = await saveEvaluation(userId, attemptId, {
+    rubricVersion: "a11y-fixture-2",
+    textModel: "fixture",
+    claimCheck: {
+      codeChecks: codeChecks({ text, minWords: 150, timeLimitSec: LIMITS.task1, timeUsedSec: 900 }),
+      claims: [],
+      overview: { present: true, quote: "Overall, younger people did more sport" },
+      keyFeatures: [],
+    },
+    criteria: criteria(6.5, 6, 6.5, 6),
+    taskBand: 6.5,
+    capsApplied: [],
+  });
+  assert.ok(remark);
+  assert.ok(await claimCoaching(userId, remark));
+  await saveCoaching(userId, { evaluationId: remark, attemptId, targetBand: "7.0", model: "fixture", coaching: coaching() });
+  assert.ok(await claimReanalysis(userId, attemptId));
+  assert.ok(
+    await saveRecoach(userId, { sourceEvaluationId: remark, attemptId, targetBand: "9.0", model: "fixture", coaching: coaching() }),
+  );
+}
+
+type Seeded = { user: string; admin: string; pages: string[]; deleteDialogPage: string };
 
 async function seed(): Promise<Seeded> {
   const user = await seedUser("user");
@@ -198,8 +228,9 @@ async function seed(): Promise<Seeded> {
   const map = await task1Prompt(user, "map", [MAP], "Changes to a town");
   const essay = await task2Prompt(user);
 
-  const t1Marked = await markedWithCoaching(user, mixed, ESSAY_T1, 150, 6);
-  const t2Marked = await markedWithCoaching(user, essay, ESSAY_T2, 250, 6.5);
+  const t1Marked = (await markedWithCoaching(user, mixed, ESSAY_T1, 150, 6)).attemptId;
+  const t2Marked = (await markedWithCoaching(user, essay, ESSAY_T2, 250, 6.5)).attemptId;
+  await reanalysed(user, t1Marked, ESSAY_T1);
   const t1Draft = await drafting(user, lineTable, "The graph shows water use in three cities.");
   const processDraft = await drafting(user, process, "The diagram shows how the product is made.");
   const mapDraft = await drafting(user, map, "The maps show how the town changed.");
@@ -212,6 +243,7 @@ async function seed(): Promise<Seeded> {
   return {
     user,
     admin,
+    deleteDialogPage: `/history/${t2Marked}`,
     pages: [
       "/",
       "/new/task1",
@@ -225,6 +257,11 @@ async function seed(): Promise<Seeded> {
       `/results/${t1Marked}`,
       `/results/${t2Marked}`,
       `/test/${testId}`,
+      "/history",
+      "/history?task=test",
+      `/history/${t1Marked}`,
+      `/history/${t2Marked}`,
+      `/history/${t1Draft}`,
       "/progress",
       "/mistakes",
       "/vocab",
@@ -379,6 +416,15 @@ describe("signed-in pages pass axe (WCAG 2.2 A and AA)", { skip: refused ?? fals
           findings.push(...(await audit(page, `${viewport.name} ${path}`)));
           audited += 1;
         }
+        // The delete confirmation, open (Phase 8). Escape closes it; nothing is deleted.
+        await visit(page, seeded.deleteDialogPage);
+        await page.getByRole("button", { name: "Delete this attempt" }).click();
+        await page.getByRole("dialog", { name: "Delete this attempt?" }).waitFor();
+        // The dialog fades in; axe would measure the half-faded colours.
+        await page.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
+        findings.push(...(await audit(page, `${viewport.name} ${seeded.deleteDialogPage} (delete dialog)`)));
+        audited += 1;
+        await page.keyboard.press("Escape");
         for (const { name, draft } of UPLOAD_DRAFTS) {
           await uploadConfirm(page, draft);
           findings.push(...(await audit(page, `${viewport.name} /new/task1/upload (confirm ${name})`)));
@@ -406,7 +452,7 @@ describe("signed-in pages pass axe (WCAG 2.2 A and AA)", { skip: refused ?? fals
       console.log(`\n[${f.impact}] ${f.rule} on ${f.where}: ${f.help}`);
       for (const node of f.nodes) console.log(`    ${node}`);
     }
-    assert.ok(audited >= VIEWPORTS.length * 19, `only ${audited} page checks ran`);
+    assert.ok(audited >= VIEWPORTS.length * 25, `only ${audited} page checks ran`);
     assert.equal(findings.length, 0, `${findings.length} accessibility violations (listed above)`);
   });
 });

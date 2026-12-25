@@ -284,6 +284,32 @@ export async function releaseMarking(userId: string, attemptId: string, failed: 
 }
 
 /**
+ * Takes a marked attempt for re-analysis (Phase 8: a re-mark or a re-coach),
+ * with the same lock as marking, so a double click cannot spend twice and a
+ * re-mark and a re-coach never run on one answer at once. Release it with
+ * releaseMarking(userId, attemptId, false): the attempt stays marked, because
+ * its earlier evaluations still stand. saveEvaluation and saveRecoach clear it.
+ */
+export async function claimReanalysis(userId: string, attemptId: string): Promise<AttemptView | null> {
+  const [row] = await getDb()
+    .update(attempts)
+    .set({ markingStartedAt: sql`now()` })
+    .where(
+      and(
+        eq(attempts.id, attemptId),
+        eq(attempts.userId, userId),
+        eq(attempts.status, "marked"),
+        or(
+          isNull(attempts.markingStartedAt),
+          sql`${attempts.markingStartedAt} < now() - make_interval(secs => ${CLAIM_TIMEOUT_SEC})`,
+        ),
+      ),
+    )
+    .returning(attemptColumns);
+  return row ?? null;
+}
+
+/**
  * Stores a marking and moves the attempt to marked, in one transaction.
  * The evaluation row is inserted only if the attempt is still this user's.
  */
@@ -339,25 +365,31 @@ export type EvaluationView = {
   createdAt: Date;
 };
 
-/** The current result for an attempt: its newest evaluation (re-marks append). */
-export async function latestEvaluation(userId: string, attemptId: string): Promise<EvaluationView | null> {
-  const [row] = await getDb()
-    .select({
-      id: evaluations.id,
-      rubricVersion: evaluations.rubricVersion,
-      textModel: evaluations.textModel,
-      claimCheck: evaluations.claimCheck,
-      criteria: evaluations.criteria,
-      taskBand: evaluations.taskBand,
-      capsApplied: evaluations.capsApplied,
-      coaching: evaluations.coaching,
-      createdAt: evaluations.createdAt,
-    })
-    .from(evaluations)
-    .where(and(eq(evaluations.attemptId, attemptId), eq(evaluations.userId, userId)))
-    .orderBy(desc(evaluations.createdAt))
-    .limit(1);
-  if (!row) return null;
+const evaluationColumns = {
+  id: evaluations.id,
+  rubricVersion: evaluations.rubricVersion,
+  textModel: evaluations.textModel,
+  claimCheck: evaluations.claimCheck,
+  criteria: evaluations.criteria,
+  taskBand: evaluations.taskBand,
+  capsApplied: evaluations.capsApplied,
+  coaching: evaluations.coaching,
+  createdAt: evaluations.createdAt,
+};
+
+type EvaluationRow = {
+  id: string;
+  rubricVersion: string;
+  textModel: string;
+  claimCheck: unknown;
+  criteria: unknown;
+  taskBand: string;
+  capsApplied: CapApplied[];
+  coaching: unknown;
+  createdAt: Date;
+};
+
+function evaluationView(row: EvaluationRow): EvaluationView {
   return {
     ...row,
     claimCheck: row.claimCheck as StoredEvidence,
@@ -367,43 +399,65 @@ export async function latestEvaluation(userId: string, attemptId: string): Promi
   };
 }
 
+/** The current result for an attempt: its newest evaluation (re-marks and re-coaches append). */
+export async function latestEvaluation(userId: string, attemptId: string): Promise<EvaluationView | null> {
+  const [row] = await getDb()
+    .select(evaluationColumns)
+    .from(evaluations)
+    .where(and(eq(evaluations.attemptId, attemptId), eq(evaluations.userId, userId)))
+    .orderBy(desc(evaluations.createdAt), desc(evaluations.id))
+    .limit(1);
+  return row ? evaluationView(row as EvaluationRow) : null;
+}
+
+/** Every evaluation of an attempt, oldest first (Phase 8's attempt page). */
+export async function evaluationsFor(userId: string, attemptId: string): Promise<EvaluationView[]> {
+  const rows = await getDb()
+    .select(evaluationColumns)
+    .from(evaluations)
+    .where(and(eq(evaluations.attemptId, attemptId), eq(evaluations.userId, userId)))
+    .orderBy(evaluations.createdAt, evaluations.id);
+  return rows.map((row) => evaluationView(row as EvaluationRow));
+}
+
 /**
- * Claims the coaching run: pending (or an abandoned running) -> running.
- * False when someone else holds it or it is done.
+ * Claims the first coaching run of an evaluation: pending (or an abandoned
+ * running) -> running. False when someone else holds it or it is done.
  *
- * With `retargetTo` (Phase 5: coaching again at a new target band), a ready
- * coaching at a different target can be claimed too. It is kept in
- * `previous`, so releaseCoaching can put it back if the new run fails. The
- * scores (criteria, task_band) are never touched.
+ * Ready coaching is never claimed again. Coaching at another target band
+ * (Phase 8) inserts a new evaluation row instead (saveRecoach), so every
+ * coaching an answer has had stays on record.
  */
-export async function claimCoaching(userId: string, evaluationId: string, retargetTo?: string): Promise<boolean> {
+export async function claimCoaching(userId: string, evaluationId: string): Promise<boolean> {
   const startedAt = new Date().toISOString();
   const status = sql`${evaluations.coaching}->>'status'`;
-  const claimable = [
-    sql`${status} = 'pending'`,
-    sql`(${status} = 'running' and (${evaluations.coaching}->>'startedAt')::timestamptz < now() - make_interval(secs => ${CLAIM_TIMEOUT_SEC}))`,
-  ];
-  if (retargetTo !== undefined) {
-    claimable.push(sql`(${status} = 'ready' and (${evaluations.coaching}->>'targetBand')::numeric <> ${retargetTo}::numeric)`);
-  }
   const rows = await getDb()
     .update(evaluations)
     .set({
       coaching: sql`jsonb_strip_nulls(jsonb_build_object(
         'status', 'running',
         'startedAt', ${startedAt}::text,
-        'previous', case ${status}
-          when 'ready' then ${evaluations.coaching}
-          when 'running' then ${evaluations.coaching}->'previous'
-        end
+        'previous', case ${status} when 'running' then ${evaluations.coaching}->'previous' end
       ))`,
     })
-    .where(and(eq(evaluations.id, evaluationId), eq(evaluations.userId, userId), or(...claimable)))
+    .where(
+      and(
+        eq(evaluations.id, evaluationId),
+        eq(evaluations.userId, userId),
+        or(
+          sql`${status} = 'pending'`,
+          sql`(${status} = 'running' and (${evaluations.coaching}->>'startedAt')::timestamptz < now() - make_interval(secs => ${CLAIM_TIMEOUT_SEC}))`,
+        ),
+      ),
+    )
     .returning({ id: evaluations.id });
   return rows.length > 0;
 }
 
-/** running -> the coaching it replaced (a re-coach), or pending (a first run). */
+/**
+ * running -> pending, so the coaching can be asked for again. (A row coached
+ * in place by Phase 5's re-coach may still hold `previous`; it goes back.)
+ */
 export async function releaseCoaching(userId: string, evaluationId: string): Promise<void> {
   const pending: StoredCoaching = { status: "pending" };
   await getDb()
@@ -429,47 +483,27 @@ function uniqueVocabulary(vocabulary: CoachingOutput["vocabulary"]): CoachingOut
   });
 }
 
+type CoachingInput = { attemptId: string; targetBand: string; model: string; coaching: CoachingOutput };
+
 /**
- * Stores coaching and feeds the mistakes list and the vocabulary notebook, in
- * one transaction, so a retry never leaves half of it behind.
- *
- * The same call serves a first coaching and a re-coach at a new target band:
- *   - the attempt's target_band becomes the coaching's target;
+ * What every saved coaching also writes, scoped through the caller's own
+ * attempt (a row can only ever hang off it):
+ *   - the attempt's target_band becomes the coaching's target, and its
+ *     marking lock is cleared (a re-coach held it);
  *   - this attempt's mistakes are replaced, so the mistake log never counts
  *     one essay's errors twice;
  *   - vocabulary is only ever added, and a phrase already in the notebook
  *     (any case) is not added again.
- * The evaluation's scores are not part of this statement.
  */
-export async function saveCoaching(
-  userId: string,
-  input: {
-    evaluationId: string;
-    attemptId: string;
-    targetBand: string;
-    model: string;
-    coaching: CoachingOutput;
-  },
-): Promise<void> {
+function coachingSideEffects(userId: string, input: CoachingInput): BatchItem<"pg">[] {
   const db = getDb();
-  const ready: StoredCoaching = {
-    status: "ready",
-    targetBand: input.targetBand,
-    model: input.model,
-    ...input.coaching,
-  };
-  const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
-    db
-      .update(evaluations)
-      .set({ coaching: ready })
-      .where(and(eq(evaluations.id, input.evaluationId), eq(evaluations.userId, userId))),
+  const statements: BatchItem<"pg">[] = [
     db
       .update(attempts)
-      .set({ targetBand: input.targetBand, updatedAt: sql`now()` })
+      .set({ targetBand: input.targetBand, markingStartedAt: null, updatedAt: sql`now()` })
       .where(and(eq(attempts.id, input.attemptId), eq(attempts.userId, userId))),
     db.delete(mistakes).where(and(eq(mistakes.attemptId, input.attemptId), eq(mistakes.userId, userId))),
   ];
-  // Inserted through the attempt, so a row can only ever hang off the caller's own attempt.
   const mistakeRows = input.coaching.corrections.map((c) => ({
     category: c.category,
     original: c.original,
@@ -508,7 +542,67 @@ export async function saveCoaching(
       `),
     );
   }
-  await db.batch(statements);
+  return statements;
+}
+
+/**
+ * Stores an evaluation's first coaching and feeds the mistakes list and the
+ * vocabulary notebook, in one transaction, so a retry never leaves half of it
+ * behind. The evaluation's scores are not part of this statement.
+ */
+export async function saveCoaching(userId: string, input: CoachingInput & { evaluationId: string }): Promise<void> {
+  const db = getDb();
+  const ready: StoredCoaching = {
+    status: "ready",
+    targetBand: input.targetBand,
+    model: input.model,
+    ...input.coaching,
+  };
+  await db.batch([
+    db
+      .update(evaluations)
+      .set({ coaching: ready })
+      .where(and(eq(evaluations.id, input.evaluationId), eq(evaluations.userId, userId))),
+    ...coachingSideEffects(userId, input),
+  ]);
+}
+
+/**
+ * A re-coach at another target band (Phase 8): a NEW evaluation row whose
+ * scores are copied from the source evaluation, statement for statement in
+ * SQL (rubric version, scoring model, evidence, criteria, task band, caps),
+ * with the new coaching. The source row is never changed, so the bands cannot
+ * move and both coachings stay on record. Returns the new row's id, or null
+ * when the source is not one of the caller's evaluations of this attempt.
+ * The same transaction feeds mistakes and vocabulary, and frees the attempt's
+ * re-analysis lock.
+ */
+export async function saveRecoach(
+  userId: string,
+  input: CoachingInput & { sourceEvaluationId: string },
+): Promise<string | null> {
+  const db = getDb();
+  const ready: StoredCoaching = {
+    status: "ready",
+    targetBand: input.targetBand,
+    model: input.model,
+    recoachOf: input.sourceEvaluationId,
+    ...input.coaching,
+  };
+  const [inserted] = await db.batch([
+    db.execute(sql`
+      insert into evaluations
+        (user_id, attempt_id, rubric_version, text_model, claim_check, criteria, task_band, caps_applied, coaching)
+      select e.user_id, e.attempt_id, e.rubric_version, e.text_model, e.claim_check, e.criteria, e.task_band,
+        e.caps_applied, ${JSON.stringify(ready)}::jsonb
+      from evaluations e
+      where e.id = ${input.sourceEvaluationId} and e.user_id = ${userId} and e.attempt_id = ${input.attemptId}
+      returning id
+    `),
+    ...coachingSideEffects(userId, input),
+  ]);
+  const row = inserted.rows[0] as { id?: string } | undefined;
+  return row?.id ?? null;
 }
 
 // ---------------------------------------------------------------------------

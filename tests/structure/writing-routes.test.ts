@@ -10,6 +10,13 @@ import { describe, it } from "node:test";
 const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(join(ROOT, ...rel.split("/")), "utf8");
 
+/** Comments blanked; strings and SQL templates kept. */
+function noComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+    .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, (m, p1: string) => p1 + " ".repeat(m.length - p1.length));
+}
+
 /** Comments and string contents blanked, so prose cannot match as code. */
 function codeOnly(source: string): string {
   return source
@@ -129,7 +136,7 @@ describe("lib/db/writing.ts scopes every statement to the caller", () => {
 });
 
 describe("drafts are saved to the database, not the browser", () => {
-  for (const file of ["components/WritingEditor.tsx", "components/useDraft.ts", "components/Task1Generator.tsx", "components/Task2Generator.tsx", "components/FullTestStarter.tsx", "components/FullTestWriter.tsx", "components/FinishTest.tsx", "components/MarkingRunner.tsx", "components/RewriteButton.tsx", "components/RetargetCoaching.tsx", "components/VocabList.tsx", "components/ProgressChart.tsx", "components/Task1Upload.tsx"]) {
+  for (const file of ["components/WritingEditor.tsx", "components/useDraft.ts", "components/Task1Generator.tsx", "components/Task2Generator.tsx", "components/FullTestStarter.tsx", "components/FullTestWriter.tsx", "components/FinishTest.tsx", "components/MarkingRunner.tsx", "components/RewriteButton.tsx", "components/Reanalysis.tsx", "components/DeleteAttempt.tsx", "components/VocabList.tsx", "components/ProgressChart.tsx", "components/Task1Upload.tsx"]) {
     it(file, () => {
       const code = codeOnly(read(file));
       assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB/);
@@ -224,12 +231,12 @@ describe("Phase 4: Task 2 and the full test", () => {
   });
 });
 
-for (const file of ["lib/db/progress.ts", "lib/db/vocab.ts"]) {
+for (const [file, min] of [["lib/db/progress.ts", 4], ["lib/db/vocab.ts", 4], ["lib/db/history.ts", 2]] as const) {
   describe(`${file} scopes every statement to the caller`, () => {
     const source = codeOnly(read(file));
     const fns = [...source.matchAll(/export async function (\w+)\(/g)];
 
-    it("found the queries", () => assert.ok(fns.length >= 4));
+    it("found the queries", () => assert.ok(fns.length >= min));
 
     for (const [i, fn] of fns.entries()) {
       it(`${fn[1]}() uses its userId in the query`, () => {
@@ -242,43 +249,65 @@ for (const file of ["lib/db/progress.ts", "lib/db/vocab.ts"]) {
   });
 }
 
-describe("Phase 5: a new target band changes the coaching, never the scores", () => {
+describe("re-coaching at a new target band changes the coaching, never the scores", () => {
   const retarget = codeOnly(read("app/api/attempts/[id]/retarget/route.ts"));
 
-  it("retarget: session, then the coaching claim, then the allowance, then Gemini", () => {
+  it("retarget: session, then the re-analysis claim, then the allowance, then Gemini", () => {
     const session = retarget.search(/\brequireUser\(/);
-    const claim = retarget.search(/\bclaimCoaching\(userId, evaluation\.id, targetBand\)/);
+    const claim = retarget.search(/\bclaimReanalysis\(userId, id\)/);
     const allowance = retarget.search(/\bconsumeDailyAllowance\(/);
     const gemini = Math.min(retarget.search(/\bcoachTask1\(/), retarget.search(/\bcoachTask2\(/));
     assert.ok(session >= 0 && claim > session && allowance > claim && gemini > allowance);
   });
 
-  it("retarget never marks: no marking pass, no new evaluation, no marking claim", () => {
+  it("retarget never marks: no marking pass, no evaluation of its own, no marking claim", () => {
     assert.doesNotMatch(retarget, /\bmarkTask[12]\(|\bsaveEvaluation\(|\bclaimMarking\(|\bgenerateJson\(/);
   });
 
-  it("retarget: every failure after the claim releases it (which restores the previous coaching)", () => {
+  it("retarget: every failure after the claim releases it and leaves the answer marked", () => {
     const catchBlock = retarget.slice(retarget.lastIndexOf("catch (error)"));
-    assert.match(catchBlock, /releaseCoaching\(userId, evaluationId\)/);
-    const releases = (retarget.match(/\breleaseCoaching\(/g) ?? []).length;
+    assert.match(catchBlock, /releaseMarking\(userId, attemptId, false\)/);
+    const releases = (retarget.match(/\breleaseMarking\(userId, \w+, false\)/g) ?? []).length;
     assert.ok(releases >= 3, "the allowance refusal, the missing prompt and the catch each release");
+    assert.doesNotMatch(retarget, /releaseMarking\(userId, \w+, true\)/);
   });
 
-  it("retarget coaches at the requested band, and the attempt's target follows it", () => {
+  it("retarget coaches at the requested band and saves a copy of the newest evaluation", () => {
     assert.match(retarget, /coachTask2\(\{\s*targetBand,/);
     assert.match(retarget, /coachTask1\(\{\s*targetBand,/);
-    assert.match(retarget, /saveCoaching\(userId, \{ evaluationId: evaluation\.id, attemptId: id, targetBand, model, coaching \}\)/);
+    assert.match(
+      retarget,
+      /saveRecoach\(userId, \{ sourceEvaluationId: evaluation\.id, attemptId: id, targetBand, model, coaching \}\)/,
+    );
+    assert.match(retarget, /criteria: evaluation\.criteria/);
+  });
+
+  it("saveRecoach copies every score column from the source row in SQL and never updates an evaluation", () => {
+    const source = noComments(read("lib/db/writing.ts"));
+    const start = source.indexOf("export async function saveRecoach");
+    const body = source.slice(start, source.indexOf("\n}\n", start));
+    assert.ok(body.includes("return row?.id ?? null;"), "the slice covers the whole function");
+    assert.match(
+      body,
+      /select e\.user_id, e\.attempt_id, e\.rubric_version, e\.text_model, e\.claim_check, e\.criteria, e\.task_band,\s*e\.caps_applied,/,
+    );
+    assert.match(body, /where e\.id = \$\{input\.sourceEvaluationId\} and e\.user_id = \$\{userId\} and e\.attempt_id = \$\{input\.attemptId\}/);
+    assert.doesNotMatch(body, /update\(evaluations\)|update evaluations/);
   });
 
   it("saveCoaching writes the coaching, the attempt's target, mistakes and vocabulary, never the scores", () => {
     const source = codeOnly(read("lib/db/writing.ts"));
-    const start = source.indexOf("export async function saveCoaching");
-    const body = source.slice(start, source.indexOf("\n}\n", start));
-    assert.ok(body.includes("await db.batch(statements)"), "the slice covers the whole function");
-    assert.doesNotMatch(body, /criteria|taskBand:|task_band|capsApplied|claimCheck/);
-    assert.match(body, /\.set\(\{ coaching: ready \}\)/);
-    assert.match(body, /\.set\(\{ targetBand: input\.targetBand/);
-    assert.match(body, /db\.delete\(mistakes\)\.where\(and\(eq\(mistakes\.attemptId, input\.attemptId\), eq\(mistakes\.userId, userId\)\)\)/);
+    for (const name of ["function coachingSideEffects", "export async function saveCoaching"]) {
+      const start = source.indexOf(name);
+      const body = source.slice(start, source.indexOf("\n}\n", start));
+      assert.ok(start >= 0 && body.length > 0, name);
+      assert.doesNotMatch(body, /criteria|taskBand:|task_band|capsApplied|claimCheck/, name);
+    }
+    const save = source.slice(source.indexOf("export async function saveCoaching"));
+    assert.match(save, /\.set\(\{ coaching: ready \}\)/);
+    const effects = source.slice(source.indexOf("function coachingSideEffects"));
+    assert.match(effects, /\.set\(\{ targetBand: input\.targetBand, markingStartedAt: null/);
+    assert.match(effects, /db\.delete\(mistakes\)\.where\(and\(eq\(mistakes\.attemptId, input\.attemptId\), eq\(mistakes\.userId, userId\)\)\)/);
   });
 
   it("the marking passes never see a target band", () => {

@@ -5,7 +5,8 @@
  * computed change list) with the overview and key features, or for Task 2 the
  * position and how fully each part of the question is answered; then the
  * coaching, with a way to coach the same answer at another target band
- * (Phase 5: the scores stay, only pass 3 runs again). MarkingRunner triggers
+ * (the scores stay, only pass 3 runs again) or mark it again (Phase 8; both
+ * add a new evaluation, listed on /history/[attemptId]). MarkingRunner triggers
  * whichever step is still missing and refreshes this page.
  *
  * Rewrite and compare (Phase 5): "Rewrite this answer" starts a practice
@@ -19,7 +20,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import MarkingRunner from "@/components/MarkingRunner";
-import RetargetCoaching from "@/components/RetargetCoaching";
+import Reanalysis, { type MarksLeft } from "@/components/Reanalysis";
 import RewriteButton from "@/components/RewriteButton";
 import Task1Visual from "@/components/Task1Visual";
 import Task2Question from "@/components/Task2Question";
@@ -50,6 +51,8 @@ import {
   type StoredClaimCheck,
   type StoredTask2Check,
 } from "@/lib/marking/shapes";
+import { marksLeftFrom } from "@/lib/history";
+import { usageToday } from "@/lib/rate-limit";
 import { isUuid } from "@/lib/route-helpers";
 import { isChart, visualName, type VisualSpec } from "@/lib/task1/visual";
 import { isTask2Type, TASK2_TYPE_NAME } from "@/lib/task2/spec";
@@ -590,12 +593,14 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
   const attempt = await getAttempt(user.id, attemptId);
   if (!attempt) notFound();
   if (attempt.status === "drafting") redirect(`/write/${attempt.id}`);
-  const [prompt, evaluation, test, onPrompt] = await Promise.all([
+  const [prompt, evaluation, test, onPrompt, usage] = await Promise.all([
     getPrompt(user.id, attempt.promptId),
     latestEvaluation(user.id, attempt.id),
     fullTestForAttempt(user.id, attempt.id),
     attemptsOnPrompt(user.id, attempt.promptId),
+    user.role === "admin" ? Promise.resolve(null) : usageToday(user.id),
   ]);
+  const marksLeft: MarksLeft = marksLeftFrom(user.role, usage);
   if (!prompt) notFound();
   const essay = attempt.finalText ?? "";
   const task: TaskKey = prompt.taskType;
@@ -632,13 +637,19 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
                 targetBand={formatBand(Number(evaluation.coaching.targetBand))}
                 task={task}
               />
-              <RetargetCoaching attemptId={attempt.id} current={evaluation.coaching.targetBand} />
+              <Reanalysis
+                attemptId={attempt.id}
+                currentTarget={evaluation.coaching.targetBand}
+                canRemark={attempt.status === "marked"}
+                marksLeft={marksLeft}
+              />
             </>
           ) : (
             <MarkingRunner attemptId={attempt.id} step="coach" task={task} />
           )}
           <p className="muted result__meta">
-            Marked with {evaluation.textModel}, rubric {evaluation.rubricVersion}.
+            Marked with {evaluation.textModel}, rubric {evaluation.rubricVersion}.{" "}
+            <Link href={`/history/${attempt.id}`}>Every evaluation of this answer</Link>
           </p>
           {onPrompt.length >= 2 ? <PromptAttempts attempts={onPrompt} currentId={attempt.id} task={task} /> : null}
         </>

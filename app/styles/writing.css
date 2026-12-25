@@ -828,4 +828,97 @@
     margin: var(--space-2) 0 0;
     padding-inline-start: var(--space-5);
   }
+
+  /* ---- History and re-analysis (Phase 8) ---- */
+  .history-table__meta {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+
+  .pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .reanalysis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: var(--space-3);
+  }
+
+  .reanalysis__allowance {
+    margin: 0;
+  }
+
+  .compare-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-3);
+  }
+
+  .compare-form .field {
+    flex: 1 1 14rem;
+    min-width: 0;
+  }
+
+  .correction-diff {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: var(--space-4);
+  }
+
+  .correction-diff h4 {
+    margin: 0 0 var(--space-2);
+  }
+
+  .evaluation-list {
+    list-style: none;
+    display: grid;
+    gap: var(--space-4);
+    margin: var(--space-3) 0;
+    padding: 0;
+  }
+
+  .evaluation-item {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .evaluation-item__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .evaluation-item__head h3 {
+    margin: 0;
+  }
+
+  .evaluation-item__bands {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    margin: var(--space-2) 0;
+  }
+
+  .evaluation-item__bands div {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .evaluation-item__bands dt {
+    color: var(--color-text-muted);
+  }
+
+  .evaluation-item__bands dd {
+    margin: 0;
+    font-weight: var(--weight-semibold);
+  }
 }

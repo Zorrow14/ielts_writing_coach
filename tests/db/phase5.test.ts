@@ -1,6 +1,6 @@
 /**
  * Phase 5 against a real database: coaching again at a new target band keeps
- * the scores and replaces only the coaching; the target-band setting; rewrite
+ * the scores (since Phase 8 in a new evaluation row); the target-band setting; rewrite
  * and compare; progress, the mistake log and the vocabulary notebook. Every
  * read and write is scoped to its user.
  * Skips without DATABASE_URL; disposable branch only.
@@ -15,18 +15,21 @@ import { addVocab, countVocab, deleteVocab, listVocab, updateVocab } from "../..
 import {
   attemptsOnPrompt,
   claimCoaching,
+  claimReanalysis,
   createAttempt,
   createRewrite,
   defaultTargetBand,
+  evaluationsFor,
   getAttempt,
   insertTask1Prompt,
   insertTask2Prompt,
   latestEvaluation,
   previousOnPrompt,
-  releaseCoaching,
+  releaseMarking,
   saveCoaching,
   saveDraft,
   saveEvaluation,
+  saveRecoach,
   setDefaultTargetBand,
   submitAttempt,
 } from "../../lib/db/writing";
@@ -118,7 +121,7 @@ async function countsFor(userId: string, attemptId: string) {
 }
 
 describe("a new target band changes the coaching, not the scores", { skip }, () => {
-  it("re-coaching at 9 keeps the criteria and task band, replaces the coaching and this answer's mistakes", async () => {
+  it("re-coaching at 9 adds a row with the same scores, keeps the old coaching, replaces this answer's mistakes", async () => {
     const user = await t.user({ label: "p5-retarget" });
     const promptId = await task2Prompt(user);
     const { attemptId, evaluationId } = await marked(user, promptId, "An essay about homework.", criteria(6, 7, 6, 6), 6.5);
@@ -138,24 +141,18 @@ describe("a new target band changes the coaching, not the scores", { skip }, () 
     const before = await latestEvaluation(user, attemptId);
     assert.equal(before?.coaching.status, "ready");
     assert.deepEqual(await countsFor(user, attemptId), { m: 2, v: 2 });
+    assert.equal(await claimCoaching(user, evaluationId), false, "ready coaching is never claimed again");
 
-    // Retarget: the same target cannot be claimed; another can, keeping the old coaching.
-    assert.equal(await claimCoaching(user, evaluationId, "7.0"), false);
-    assert.equal(await claimCoaching(user, evaluationId), false, "a plain claim never takes ready coaching");
-    assert.ok(await claimCoaching(user, evaluationId, "9.0"));
-    assert.equal(await claimCoaching(user, evaluationId, "9.0"), false, "one run at a time");
-    const running = await latestEvaluation(user, attemptId);
-    assert.equal(running?.coaching.status, "running");
-
-    // A failed run puts the old coaching back.
-    await releaseCoaching(user, evaluationId);
-    const restored = await latestEvaluation(user, attemptId);
-    assert.deepEqual(restored?.coaching, before?.coaching);
+    // The re-analysis lock: one run at a time; a release leaves the answer marked.
+    assert.ok(await claimReanalysis(user, attemptId));
+    assert.equal(await claimReanalysis(user, attemptId), null, "one run at a time");
+    await releaseMarking(user, attemptId, false);
+    assert.equal((await getAttempt(user, attemptId))?.status, "marked");
 
     // A successful run at 9.0.
-    assert.ok(await claimCoaching(user, evaluationId, "9.0"));
-    await saveCoaching(user, {
-      evaluationId,
+    assert.ok(await claimReanalysis(user, attemptId));
+    const newId = await saveRecoach(user, {
+      sourceEvaluationId: evaluationId,
       attemptId,
       targetBand: "9.0",
       model: "fake",
@@ -164,21 +161,32 @@ describe("a new target band changes the coaching, not the scores", { skip }, () 
         "formative feedback",
       ]),
     });
+    assert.ok(newId && before);
     const after9 = await latestEvaluation(user, attemptId);
-    assert.ok(after9 && before);
-    assert.equal(after9.id, before.id, "no new evaluation");
+    assert.ok(after9);
+    assert.equal(after9.id, newId, "a new evaluation, now the newest");
+    assert.notEqual(after9.id, before.id);
     assert.deepEqual(after9.criteria, before.criteria, "criteria unchanged");
     assert.equal(after9.taskBand, before.taskBand, "task band unchanged");
     assert.deepEqual(after9.capsApplied, before.capsApplied);
+    assert.deepEqual(after9.claimCheck, before.claimCheck);
+    assert.equal(after9.rubricVersion, before.rubricVersion);
+    assert.equal(after9.textModel, before.textModel);
     assert.equal(after9.coaching.status === "ready" && after9.coaching.targetBand, "9.0");
+    assert.equal(after9.coaching.status === "ready" && after9.coaching.recoachOf, evaluationId);
     assert.equal(after9.coaching.status === "ready" && after9.coaching.modelAnswer, "Model at 9.0.");
-    assert.equal((await getAttempt(user, attemptId))?.targetBand, "9.0", "the attempt's target follows");
+
+    // The old row is untouched; both are listed, oldest first.
+    const all = await evaluationsFor(user, attemptId);
+    assert.deepEqual(all.map((e) => e.id), [evaluationId, newId]);
+    assert.deepEqual(all[0].coaching, before.coaching, "the first coaching stays on record");
+
+    const attempt = await getAttempt(user, attemptId);
+    assert.equal(attempt?.targetBand, "9.0", "the attempt's target follows");
+    assert.equal(attempt?.markingStartedAt, null, "the lock is cleared");
+    assert.equal(attempt?.status, "marked");
     // Mistakes replaced (1, not 3); vocabulary added once per phrase, any case (3, not 4).
     assert.deepEqual(await countsFor(user, attemptId), { m: 1, v: 3 });
-
-    // The table holds one evaluation for the attempt.
-    const evals = await getDb().execute(sql`select count(*)::int as n from evaluations where attempt_id = ${attemptId} and user_id = ${user}`);
-    assert.equal((evals.rows[0] as { n: number }).n, 1);
   });
 
   it("another user can neither claim nor write the coaching, nor add mistakes to the answer", async () => {
@@ -186,7 +194,18 @@ describe("a new target band changes the coaching, not the scores", { skip }, () 
     const other = await t.user({ label: "p5-other" });
     const promptId = await task1Prompt(user);
     const { attemptId, evaluationId } = await marked(user, promptId, "A Task 1 answer.", criteria(6, 6, 6, 6), 6);
-    assert.equal(await claimCoaching(other, evaluationId, "9.0"), false);
+    assert.equal(await claimCoaching(other, evaluationId), false);
+    assert.equal(await claimReanalysis(other, attemptId), null);
+    assert.equal(
+      await saveRecoach(other, {
+        sourceEvaluationId: evaluationId,
+        attemptId,
+        targetBand: "9.0",
+        model: "fake",
+        coaching: coaching("9.0", [{ original: "x", correction: "y", category: "article", reason: "r" }], ["stolen"]),
+      }),
+      null,
+    );
     await saveCoaching(other, {
       evaluationId,
       attemptId,

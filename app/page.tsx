@@ -68,6 +68,7 @@ function greeting(now: Date): string {
 
 /** Phase 5's pages: what the learner has done so far. */
 const REVIEW = [
+  { href: "/history", title: "History", blurb: "Every attempt, every evaluation: mark again, coach again, compare or delete.", icon: "history" },
   { href: "/progress", title: "Progress", blurb: "Your band for each criterion over time, Task 1 and Task 2.", icon: "chart" },
   { href: "/mistakes", title: "Mistakes", blurb: "The corrections you keep needing, grouped by category.", icon: "target" },
   { href: "/vocab", title: "Vocabulary", blurb: "Phrases saved from your feedback, plus your own.", icon: "book" },

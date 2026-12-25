@@ -303,15 +303,19 @@ export type StoredCriterion = {
 
 export type StoredCriteria = Record<Criterion, StoredCriterion>;
 
-export type ReadyCoaching = { status: "ready"; targetBand: string; model: string } & CoachingOutput;
+/**
+ * `recoachOf` marks a re-coach (Phase 8): a row whose scores were copied from
+ * that evaluation, coached again at another target band.
+ */
+export type ReadyCoaching = { status: "ready"; targetBand: string; model: string; recoachOf?: string } & CoachingOutput;
 
 /**
  * evaluations.coaching moves pending -> running -> ready. A failed pass 3 goes
  * back to pending, so it can be asked for again; the scores never change.
  *
- * Coaching again at a new target band (Phase 5) moves ready -> running with
- * the old coaching kept in `previous`, and a failure puts that back, so a
- * failed re-coach never loses the feedback that was there.
+ * Coaching again at a new target band inserts a new row (Phase 8), so ready
+ * coaching never changes. `previous` is only on rows that Phase 5 coached
+ * again in place.
  */
 export type StoredCoaching =
   | { status: "pending" }

@@ -1,27 +1,30 @@
 /**
  * POST /api/attempts/[id]/retarget { targetBand }: coaching again for a marked
- * answer at a new target band (Phase 5). Only pass 3 runs. The evaluation's
- * criteria and task band were set target-blind by /mark and are not touched,
- * so the same essay keeps the same scores at every target.
+ * answer at a new target band. Only pass 3 runs. Since Phase 8 the result is
+ * a NEW evaluation row (saveRecoach) whose scores are copied in SQL from the
+ * newest evaluation, so the criterion bands and the task band cannot change,
+ * and the earlier coaching stays on record to compare against.
  *
- * Unlike the first coaching (/coach, paid for by the marking), this is a new
- * Gemini call the user asked for, so it spends one "mark" allowance.
+ * It is a new Gemini call the user asked for, so it spends one "mark"
+ * allowance (the first coaching through /coach is paid for by the marking).
+ * It is cheaper than a re-mark in model calls: one coaching call, against a
+ * re-mark's evidence and scoring passes plus its coaching.
  *
  * Order (tests/structure/stage4-limits-admin.test.ts and writing-routes):
- * session, then the coaching claim (so a double click cannot spend twice),
- * then the allowance, then Gemini. Every exit after the claim releases it,
- * which puts the previous coaching back.
+ * session, then the re-analysis claim (so a double click cannot spend twice),
+ * then the allowance, then Gemini. Every exit after the claim releases it;
+ * nothing is written before the model answers, so a failure leaves no trace.
  */
 import * as z from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { dbCall, databaseFailure } from "@/lib/db-guard";
 import {
-  claimCoaching,
+  claimReanalysis,
   getAttempt,
   getPrompt,
   latestEvaluation,
-  releaseCoaching,
-  saveCoaching,
+  releaseMarking,
+  saveRecoach,
 } from "@/lib/db/writing";
 import { RequestLog, errorResponse } from "@/lib/log";
 import { TARGET_BANDS } from "@/lib/marking/bands";
@@ -36,7 +39,7 @@ const requestSchema = z.object({ targetBand: z.enum(TARGET_BANDS) });
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const log = new RequestLog("/api/attempts/[id]/retarget", "POST");
-  let claimed: { userId: string; evaluationId: string } | null = null;
+  let claimed: { userId: string; attemptId: string } | null = null;
 
   try {
     const current = await requireUser(log);
@@ -58,31 +61,37 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!evaluation) {
       return errorResponse(log, 409, "This answer has not been marked yet.", { errorKind: "not_marked" });
     }
-    if (evaluation.coaching.status === "ready" && Number(evaluation.coaching.targetBand) === Number(targetBand)) {
-      return log.finish(Response.json({ status: "ready" }));
-    }
-
-    const won = await dbCall("claimCoaching", () => claimCoaching(userId, evaluation.id, targetBand));
-    if (!won) {
-      return errorResponse(log, 409, "Feedback is already being written. It will appear here shortly.", {
+    if (evaluation.coaching.status !== "ready") {
+      return errorResponse(log, 409, "The feedback for this marking is still being written. It will appear shortly.", {
         errorKind: "coaching_in_progress",
         extra: { inProgress: true },
       });
     }
-    claimed = { userId, evaluationId: evaluation.id };
+    if (Number(evaluation.coaching.targetBand) === Number(targetBand)) {
+      return log.finish(Response.json({ status: "ready" }));
+    }
+
+    const won = await dbCall("claimReanalysis", () => claimReanalysis(userId, id));
+    if (!won) {
+      return errorResponse(log, 409, "This answer is already being analysed. Wait for it to finish.", {
+        errorKind: "reanalysis_in_progress",
+        extra: { inProgress: true },
+      });
+    }
+    claimed = { userId, attemptId: id };
 
     const allowance = await dbCall("consumeDailyAllowance", () =>
       consumeDailyAllowance(userId, "mark", { role: current.user.role }),
     );
     if (!allowance.allowed) {
-      await dbCall("releaseCoaching", () => releaseCoaching(userId, evaluation.id));
+      await dbCall("releaseMarking", () => releaseMarking(userId, id, false));
       claimed = null;
       return errorResponse(log, 429, allowance.message, { errorKind: `quota_${allowance.limit}` });
     }
 
     const prompt = await dbCall("getPrompt", () => getPrompt(userId, attempt.promptId));
     if (!prompt) {
-      await dbCall("releaseCoaching", () => releaseCoaching(userId, evaluation.id));
+      await dbCall("releaseMarking", () => releaseMarking(userId, id, false));
       claimed = null;
       return notFound(log, "The prompt for this answer");
     }
@@ -104,20 +113,22 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             criteria: evaluation.criteria,
           });
 
-    await dbCall("saveCoaching", () =>
-      saveCoaching(userId, { evaluationId: evaluation.id, attemptId: id, targetBand, model, coaching }),
+    // One transaction: the copied row, mistakes, vocabulary, the attempt's target, and the claim cleared.
+    const evaluationId = await dbCall("saveRecoach", () =>
+      saveRecoach(userId, { sourceEvaluationId: evaluation.id, attemptId: id, targetBand, model, coaching }),
     );
     claimed = null;
-    log.note("recoached", { from: attempt.targetBand, to: targetBand });
+    if (!evaluationId) return notFound(log);
+    log.note("recoached", { from: evaluation.coaching.targetBand, to: targetBand });
 
-    return log.finish(Response.json({ status: "ready", usage: clientUsage(allowance) }));
+    return log.finish(Response.json({ status: "ready", evaluationId, usage: clientUsage(allowance) }));
   } catch (error) {
     if (claimed) {
-      const { userId, evaluationId } = claimed;
+      const { userId, attemptId } = claimed;
       try {
-        await releaseCoaching(userId, evaluationId);
+        await releaseMarking(userId, attemptId, false);
       } catch {
-        // The claim expires on its own after CLAIM_TIMEOUT_SEC; the previous coaching stays in it.
+        // The claim expires on its own after CLAIM_TIMEOUT_SEC.
       }
     }
     const dbFailed = databaseFailure(log, error);

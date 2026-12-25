@@ -4,7 +4,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-**Phase 6, your own Task 1 images and hardening: done (16 Dec 2026). Next: Phase 7.** Built:
+**Phase 8, history and re-analysis: done (25 Dec 2026). Every phase in the plan is now built or cancelled.** Phase 7, the optional image route, was cancelled by the owner (16 Dec 2026): it needs a paid Gemini key, and the app uses free-tier keys only. Built:
+- **History.** `/history` lists the user's attempts, newest first: task, date, word count, latest task band and number of evaluations.
+  - Filters (`?task=task1|task2|test`) and pages of 20 (`?page=N`) live in the query string. The pure parsing is in `lib/history.ts`, the queries in `lib/db/history.ts` (`listHistory`, `deleteAttempt`).
+  - Nav (sidebar, and the More sheet on phones) and the dashboard's "Look back" section link to it.
+- **Attempt page.** `/history/[attemptId]` shows the saved `final_text`, the prompt and visual drawn from the stored spec, and every evaluation oldest first (`evaluationsFor`), each labelled with its rubric version, text model and target band.
+  - Any two evaluations compare side by side (`?a=&b=`, a plain GET form; default the two newest): bands per criterion, task band, model, rubric, target, and a corrections diff (`diffCorrections`: only in A, only in B, corrected differently, in both). The page says plainly that AI scores vary between runs.
+- **Re-mark.** `POST /api/attempts/[id]/remark` takes the attempt's marking lock for a marked answer (`claimReanalysis`), spends one `mark` allowance, runs passes 0 to 2 on the saved `final_text` and inserts a NEW evaluation; the page then runs the free `/coach` for it. A failure releases the lock and leaves the answer marked.
+- **Re-coach.** `POST /api/attempts/[id]/retarget` now inserts a new evaluation row (`saveRecoach`) whose scores are copied in SQL from the newest one, with the new coaching (`coaching.recoachOf` names the source). Bands cannot change and old coaching stays on record. It uses the same lock and spends one `mark`. `claimCoaching` no longer claims ready coaching, so evaluations are only ever added.
+- **One panel for both.** `components/Reanalysis.tsx` (on the results page and the attempt page) shows the markings left today before the click (`marksLeftFrom`; admins see "no daily limit"). It replaced `RetargetCoaching.tsx`.
+- **Copy and delete.** "Start a new attempt from this answer" reuses `RewriteButton`/`createRewrite` (the old attempt is only read).
+  - Delete: `components/DeleteAttempt.tsx` opens a native `<dialog>`, and only its Delete sends `DELETE /api/attempts/[id] { confirm: true }`.
+  - The existing foreign keys cascade evaluations, mistakes and the full test; vocabulary stays with `source_attempt_id` set to null. Deleting one task of a full test removes the full test and keeps the other task. No migration.
+- **Tests.** `tests/db/phase8.test.ts` (the done-when: second evaluation, re-coach bands unchanged, delete cascade, a second user refused everywhere, shared mark cap for a non-admin), `tests/structure/phase8.test.ts`, and `tests/unit/history.test.ts`. `npm run a11y` now also checks the history pages and the open delete dialog (75 checks, 0 violations; it waits for the dialog's fade-in, or axe measures half-faded colours).
+  - An end-to-end run against a production build with real Gemini passed the full flow.
+
+**Phase 6, your own Task 1 images and hardening: done (16 Dec 2026).** Built:
 - **Upload.** `/new/task1/upload` (`components/Task1Upload.tsx`) takes a chart, table or process diagram; maps are refused (owner's choice).
   - The browser shrinks the photo (canvas, at most 2000 px, JPEG) and posts it once to `POST /api/prompts/extract`.
   - The route reads it in memory, checks the type from its bytes (`sniffImage`), spends one `extract` allowance and calls Gemini with the image inline (`generateJson({ image })`, `store: false`). It writes nothing to the database. The image is never stored or logged.
@@ -21,8 +36,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Phase 5, progress and coaching: done (16 Dec 2026).** Built:
 - **Target band.** A setting on `/settings` (7, 7.5, 8, 9; `setTargetBandAction`) that new attempts copy.
-- **Re-coaching.** On a results page, a marked answer can be coached again at another target through `POST /api/attempts/[id]/retarget` (`components/RetargetCoaching.tsx`). Only pass 3 runs: the evaluation's criteria, task band and caps are never touched. The route spends one `mark` allowance; the first coaching through `/coach` stays free.
-  - `claimCoaching(userId, evaluationId, retargetTo)` keeps the old coaching in `previous`, and `releaseCoaching` restores it, so a failed re-coach loses nothing.
+- **Re-coaching.** On a results page, a marked answer can be coached again at another target through `POST /api/attempts/[id]/retarget`. Only pass 3 runs: the evaluation's criteria, task band and caps are never touched. The route spends one `mark` allowance; the first coaching through `/coach` stays free.
+  - Phase 8 changed how: it now adds a new evaluation row with copied scores instead of replacing the coaching in place (see Phase 8 above). Rows Phase 5 coached in place may still hold `previous`.
   - `saveCoaching` also sets the attempt's target, replaces that answer's mistakes, and adds vocabulary once per phrase in any case. Its mistakes and vocabulary go in through the owned attempt.
 - **Rewrite and compare.** `POST /api/attempts { rewriteOf }` (`createRewrite`) makes a practice draft of the answer. Practice-mode write pages show last time's top fixes (`previousOnPrompt`). Results show "Your attempts at this prompt" (`attemptsOnPrompt`) with signed band changes and both essays side by side. Attempts are linked by prompt only, so no column was added.
 - **Progress, mistakes, vocabulary.**
@@ -32,7 +47,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - Nav and dashboard links to all three.
 - **Shared constants.** `TARGET_BANDS` lives in `lib/marking/bands.ts`, which is safe to import in the browser; a test keeps it equal to the schema's copy.
 - **Tests.** The done-when test is `tests/unit/target-band.test.ts`, with `tests/db/phase5.test.ts` covering the database side.
-- **Not built.** `/history`, `/library` and vocabulary review mode were left out (owner's choice). No migration: both branches are still at 3/3.
+- **Not built.** `/library` and vocabulary review mode were left out (owner's choice); `/history` came in Phase 8. No migration: both branches are still at 3/3.
 
 **Phase 4, Task 2 and the full test: done (16 Dec 2026).** Built: a Task 2 question generator for the five essay types (opinion, discussion, advantages-disadvantages, problem-solution, two-part; `lib/task2/`). Gemini writes only the topic, statement, views or questions, through the shared repair loop. The instruction line is a fixed template per type, and code builds the question-parts checklist and whether a position is required (the `answer_key`). `/new/task2` generates a question; the 40-minute editor is the shared `components/WritingEditor.tsx` (renamed from Task1Editor, autosave in `components/useDraft.ts`). Practice shows the "Answer every part" checklist; exam mode hides it. Marking (`lib/marking/task2.ts`) follows the Task 1 pipeline: evidence pass (position, main ideas, coverage of each part), target-blind scoring against `TASK2_RUBRIC` (version `task2-academic-2026-12-16`; the `task_achievement` key holds Task Response), then code caps TR at 5 for an unanswered part or a missing position when one is required. Coaching gives a model answer of at least 250 words. The full test (`/new/test`, `/test/[testId]`, migration `0002_full_tests`, `lib/db/full-tests.ts`) pairs one Task 1 and one Task 2 attempt under one 60-minute clock that the DB computes. "Hand in", or the clock reaching zero, submits both. The results page marks both and shows the Writing band, (T1 + 2 × T2) / 3, via `fullTestWritingBand` (no band if a task was left unwritten). Task 2 questions share the `visual` daily allowance, now worded as "new prompts"; a full test costs 2 prompts and 2 markings. `npm run live:task2` runs the live check (5/5 questions passed, and a planted essay that answers one part of three got TR ≤ 5, on 16 Dec 2026). Both branches are at 3/3; production got 0002 through the Neon connector with the same `__drizzle_migrations` record as dev.
 

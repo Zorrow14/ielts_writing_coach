@@ -4,6 +4,7 @@
  * "Rewrite this answer" (plan: rewrite and compare). Starts a practice
  * attempt on the same prompt with this answer as the draft, then opens it.
  * Writing it spends nothing; marking the rewrite spends a marking as usual.
+ * The answer it starts from is only read, never changed.
  */
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,7 +13,14 @@ import { referenceFrom } from "@/lib/error-reference";
 
 type Failure = { message: string; reference: string | null };
 
-export default function RewriteButton({ attemptId }: { attemptId: string }) {
+export default function RewriteButton({
+  attemptId,
+  label = "Rewrite this answer",
+}: {
+  attemptId: string;
+  /** Phase 8 calls it "Start a new attempt from this answer" on the attempt page. */
+  label?: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -46,7 +54,7 @@ export default function RewriteButton({ attemptId }: { attemptId: string }) {
   return (
     <>
       <button type="button" className="button" onClick={() => void start()} disabled={busy}>
-        {busy ? "Starting…" : "Rewrite this answer"}
+        {busy ? "Starting…" : label}
       </button>
       {failure ? (
         <div className="alert" role="alert">
