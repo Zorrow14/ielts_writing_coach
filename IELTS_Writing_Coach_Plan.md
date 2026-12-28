@@ -98,7 +98,7 @@ Every visual type takes the same route: Gemini writes a spec, code validates it 
 
 **Rules for process and map visuals**
 
-- Process spec: five to nine stages, each with a label of up to four words and an optional one-line detail, laid out as a line or a cycle. Code checks the count and label length.
+- Process spec: five to nine stages, each with a label of up to four words and an optional one-line detail, laid out as a line or a cycle. Code checks the count and label length. An uploaded process keeps the paper's full wording (labels up to 15 words, longer notes), and its boxes are drawn taller to fit (owner's decision, 28 Dec 2026).
 - Map spec: one grid (for example 20 by 14 cells), a fixed set of feature types (road, building, river, lake, park, trees, farmland, beach, bridge), and an earlier and a later state, each feature with a label and a position. Code checks that every feature is inside the grid, buildings do not overlap, labels are unique, and there are three to six changes.
 - The change list (added, removed, moved, replaced) is computed by code by comparing the two states. Gemini only words the key features.
 - If validation fails, code sends the error back to Gemini for a repair, at most twice, then asks for a new prompt.

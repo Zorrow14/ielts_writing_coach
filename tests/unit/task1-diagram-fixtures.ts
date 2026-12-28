@@ -17,6 +17,30 @@ export const PROCESS_LINEAR: ProcessSpec = {
   ],
 };
 
+/**
+ * An uploaded process copied from a paper whose stage labels are whole
+ * sentences: every label has 8 to 12 words, some notes are long, and one
+ * label holds a word wider than a box line. Invented, like the others.
+ */
+export const PROCESS_UPLOAD_LONG: ProcessSpec = {
+  kind: "process",
+  title: "How instant coffee is produced from fresh coffee cherries",
+  layout: "linear",
+  stages: [
+    { label: "Ripe coffee cherries are picked by hand from the bushes", detail: "between October and December each year" },
+    { label: "The cherries are washed and the outer fruit is removed", detail: "" },
+    {
+      label: "Beans are spread out on large racks and dried in the sun",
+      detail: "for about two weeks, turned over by workers every few hours so that they dry evenly",
+    },
+    { label: "Dried beans are roasted at high temperatures in large ovens", detail: "at around 230°C" },
+    { label: "Roasted beans are cooled and then ground into a fine powder", detail: "" },
+    { label: "The ground coffee is mixed with hot water and then filtered", detail: "to make a strong liquid" },
+    { label: "The liquid is frozen and then broken into small granules", detail: "" },
+    { label: "Granules are freeze-dried, packed into airtight jars and sent to supermarkets", detail: "" },
+  ],
+};
+
 export const PROCESS_CYCLE: ProcessSpec = {
   kind: "process",
   title: "The life cycle of the marsh beetle",

@@ -820,6 +820,12 @@
     grid-column: 1 / -1;
   }
 
+  /* A stage label or note: shown in full however long, growing with its text where the browser can. */
+  .field textarea.upload-stage__text {
+    min-height: var(--tap-min);
+    field-sizing: content;
+  }
+
   .upload-stage__remove {
     align-self: end;
   }

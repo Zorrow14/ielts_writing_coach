@@ -26,7 +26,7 @@ import {
   type UploadDraft,
 } from "../../lib/task1/upload";
 import type { VisualSpec } from "../../lib/task1/visual";
-import { MAP, PROCESS_LINEAR } from "./task1-diagram-fixtures";
+import { MAP, PROCESS_LINEAR, PROCESS_UPLOAD_LONG } from "./task1-diagram-fixtures";
 import { BAR, LINE, PIE, TABLE } from "./task1-fixtures";
 
 const SENTENCE = "The graph below shows household water use in three cities between 2000 and 2020.";
@@ -91,7 +91,7 @@ describe("validateUpload: the learner's corrected draft", () => {
     assert.ok(validateUpload({ description: "Short", specs: [LINE] }).some((e) => /task sentence/.test(e)));
   });
 
-  it("checks a process with the generator's rules (5 to 9 stages, short labels)", () => {
+  it("checks a process for 5 to 9 stages (labels use the longer upload limits)", () => {
     const short = { ...PROCESS_LINEAR, stages: PROCESS_LINEAR.stages.slice(0, 3) };
     assert.ok(validateUpload(draft(short)).some((e) => /3 stages/.test(e)));
   });
@@ -245,5 +245,43 @@ describe("confirmedDraftSchema: what the save route accepts", () => {
     const nan = JSON.parse(JSON.stringify(draft({ ...LINE, series: [{ name: "A", values: [1, Number.NaN, 3, 4, 5] }] })));
     assert.equal(confirmedDraftSchema.safeParse(nan).success, false);
     assert.equal(confirmedDraftSchema.safeParse(draft(LINE, BAR, PIE)).success, false);
+  });
+});
+
+describe("an uploaded process keeps every stage's full wording", () => {
+  const LONG = draft(PROCESS_UPLOAD_LONG);
+
+  it("8 to 12 word stage labels pass validation, round-trip through the form, and are accepted by the save route", () => {
+    assert.deepEqual(validateUpload(LONG), []);
+    assert.deepEqual(draftFromForm(formFromDraft(LONG)), LONG, "the confirm form shows and returns every word");
+    const parsed = confirmedDraftSchema.parse(JSON.parse(JSON.stringify(LONG)));
+    assert.deepEqual(parsed.specs[0], PROCESS_UPLOAD_LONG);
+  });
+
+  it("the extraction asks for the full wording and keeps it as read", async () => {
+    const calls: Array<Parameters<Generate>[0]> = [];
+    const generate: Generate = async (options) => {
+      calls.push(options);
+      return {
+        model: "fake",
+        data: {
+          visual: "process",
+          description: "The diagram shows how instant coffee is produced.",
+          charts: [],
+          process: {
+            title: PROCESS_UPLOAD_LONG.title,
+            layout: "linear",
+            stages: PROCESS_UPLOAD_LONG.stages.map((s) => ({ label: `  ${s.label} `, detail: s.detail })),
+          },
+        },
+      };
+    };
+    const image = { data: new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]), mimeType: "image/jpeg" as const };
+    const { draft: d } = await extractVisual(image, { generate });
+    assert.deepEqual(d.specs[0], PROCESS_UPLOAD_LONG, "labels come back in full, only trimmed");
+    assert.match(calls[0].prompt, /Keep the full wording of every stage label exactly as printed/);
+    const schema = JSON.stringify(calls[0].jsonSchema);
+    assert.match(schema, /full label, copied word for word as printed \(up to 15 words\)/);
+    assert.doesNotMatch(schema, /at most four words/);
   });
 });

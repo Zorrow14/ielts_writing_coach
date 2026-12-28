@@ -4,7 +4,8 @@
  * Draws a Task 1 process diagram from its stored spec: numbered boxes and
  * arrows (plan, "Rules for process and map visuals"). Every position comes
  * from processLayout in lib/task1/process.ts, which the tests check for
- * bounds and overlaps; nothing is placed here.
+ * bounds and overlaps; nothing is placed here. An uploaded diagram's long
+ * labels make every box taller (processBoxHeight); no text is cut.
  *
  * Two drawings of the same layout are rendered, two columns and one column,
  * and a container query shows the one that fits. Both are hidden from screen

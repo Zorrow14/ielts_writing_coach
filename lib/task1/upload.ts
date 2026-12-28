@@ -65,7 +65,8 @@ export function validateUpload(draft: UploadDraft): string[] {
   if (specs.length === 0) return [...errors, "There is no visual to save."];
   if (specs.some(isProcess)) {
     if (specs.length !== 1) return [...errors, "A process diagram is uploaded on its own."];
-    return [...errors, ...validateProcess(specs[0] as ProcessSpec)];
+    // A real paper's labels are often whole sentences: the upload limits keep them in full.
+    return [...errors, ...validateProcess(specs[0] as ProcessSpec, { upload: true })];
   }
   if (!specs.every(isChart)) return [...errors, "Only charts, tables and process diagrams can be uploaded."];
   if (specs.length > 2) return [...errors, "A Task 1 question has at most two charts."];

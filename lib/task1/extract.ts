@@ -114,8 +114,15 @@ const extractionJsonSchema = {
           items: {
             type: "object",
             properties: {
-              label: { type: "string", description: "The stage's label, at most four words." },
-              detail: { type: "string", description: "Any short note printed with the stage, or an empty string." },
+              label: {
+                type: "string",
+                description:
+                  "The stage's full label, copied word for word as printed (up to 15 words). Never shorten or paraphrase it.",
+              },
+              detail: {
+                type: "string",
+                description: "Any note printed with the stage, copied word for word, or an empty string.",
+              },
             },
             required: ["label", "detail"],
           },
@@ -137,7 +144,7 @@ const SYSTEM = [
 const PROMPT = [
   "Read the Task 1 visual in this image.",
   "Return visual=chart for line graphs, bar charts, pie charts and tables; give every chart or table in the image (most tasks have one, a few have two).",
-  "Return visual=process for a process or life-cycle diagram, with its stages in order.",
+  "Return visual=process for a process or life-cycle diagram, with its stages in order. Keep the full wording of every stage label exactly as printed, even when it is a long phrase or sentence; do not shorten, summarise or reword it.",
   "Return visual=map for maps or plans, and visual=other for anything else; then leave charts empty.",
 ].join("\n");
 

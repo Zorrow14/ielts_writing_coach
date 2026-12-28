@@ -28,19 +28,25 @@ import {
 } from "../../lib/task1/map";
 import {
   BADGE_R,
+  BOX_H,
   LABEL_CHARS_PER_LINE,
   DETAIL_CHARS_PER_LINE,
+  UPLOAD_DETAIL_MAX_CHARS,
+  UPLOAD_LABEL_MAX_CHARS,
+  UPLOAD_LABEL_MAX_WORDS,
+  processBoxHeight,
   processKeyFeatures,
   processLayout,
   validateProcess,
+  wrapForBox,
   wrapWords,
   type ProcessLayout,
   type ProcessSpec,
 } from "../../lib/task1/process";
 import { MAX_REPAIRS, VisualRejectedError } from "../../lib/task1/repair";
 import { groundTruthText, task1KeyFeatures, validateTask1 } from "../../lib/task1/visual";
-import { markTask1 } from "../../lib/marking/task1";
-import { MAP, PROCESS_CYCLE, PROCESS_LINEAR, cloneMap } from "./task1-diagram-fixtures";
+import { coachTask1, markTask1 } from "../../lib/marking/task1";
+import { MAP, PROCESS_CYCLE, PROCESS_LINEAR, PROCESS_UPLOAD_LONG, cloneMap } from "./task1-diagram-fixtures";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -184,6 +190,30 @@ describe("validateProcess", () => {
     stages[1] = { label: "Sorting by grade", detail: "by hand and by machine in a large building near the port" };
     assert.match(validateProcess({ ...PROCESS_LINEAR, stages }).join(" "), /detail .* too long/);
   });
+
+  it("an upload keeps a real paper's wording: 8 to 12 word labels pass, the generated limit still refuses them", () => {
+    for (const stage of PROCESS_UPLOAD_LONG.stages) {
+      const words = stage.label.split(/\s+/).length;
+      assert.ok(words >= 8 && words <= 12, `fixture label has ${words} words`);
+    }
+    assert.deepEqual(validateProcess(PROCESS_UPLOAD_LONG, { upload: true }), []);
+    assert.match(validateProcess(PROCESS_UPLOAD_LONG).join(" "), /words; use at most 4/);
+    assert.match(validateTask1([PROCESS_UPLOAD_LONG], "process").join(" "), /use at most 4/, "the generator's gate is unchanged");
+  });
+
+  it(`an upload label may have up to ${UPLOAD_LABEL_MAX_WORDS} words and ${UPLOAD_LABEL_MAX_CHARS} characters; a note up to ${UPLOAD_DETAIL_MAX_CHARS}`, () => {
+    const at = (label: string, detail = "") => {
+      const stages = [...PROCESS_UPLOAD_LONG.stages];
+      stages[0] = { label, detail };
+      return validateProcess({ ...PROCESS_UPLOAD_LONG, stages }, { upload: true }).join(" ");
+    };
+    const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
+    assert.equal(at(words(UPLOAD_LABEL_MAX_WORDS)), "");
+    assert.match(at(words(UPLOAD_LABEL_MAX_WORDS + 1)), /16 words; use at most 15/);
+    assert.match(at("x".repeat(UPLOAD_LABEL_MAX_CHARS + 1)), /characters long; keep it to 120/);
+    assert.match(at("Beans are picked", "y".repeat(UPLOAD_DETAIL_MAX_CHARS + 1)), /note is 201 characters long/);
+    assert.match(at(""), /empty label/);
+  });
 });
 
 describe("processKeyFeatures: written by code from the stage list", () => {
@@ -221,6 +251,55 @@ describe("processLayout: bounds and overlaps", () => {
       });
     }
   }
+
+  it("generated diagrams keep the usual box size, even at the longest text validation allows", () => {
+    for (let n = 5; n <= 9; n += 1) {
+      for (const layout of ["linear", "cycle"] as const) {
+        const process = longProcess(n, layout);
+        assert.equal(processBoxHeight(process), BOX_H);
+        for (const box of processLayout(process, 2).boxes) assert.equal(box.h, BOX_H);
+      }
+    }
+    assert.equal(processBoxHeight(PROCESS_LINEAR), BOX_H);
+    assert.equal(processBoxHeight(PROCESS_CYCLE), BOX_H);
+  });
+
+  it("wrapForBox breaks only a word wider than the line, with a hyphen", () => {
+    assert.deepEqual(wrapForBox("Larvae feed underwater", 18), ["Larvae feed", "underwater"]);
+    const lines = wrapForBox("Electrochemicalpurificationprocess begins", 18);
+    assert.ok(lines.every((l) => l.length <= 18), lines.join("|"));
+    assert.equal(lines.join("").replace(/-/g, "").replace(/\s/g, ""), "Electrochemicalpurificationprocessbegins");
+  });
+
+  for (const layout of ["linear", "cycle"] as const) {
+    for (const columns of [1, 2] as const) {
+      it(`long upload labels, ${layout}, ${columns} column(s): taller boxes hold every line, nothing is cut or overlaps`, () => {
+        const process = { ...PROCESS_UPLOAD_LONG, layout };
+        const drawn = processLayout(process, columns);
+        checkProcessLayout(drawn, `upload ${layout} ${columns}col`);
+        assert.ok(drawn.boxes[0].h > BOX_H, "the boxes grew");
+        assert.ok(new Set(drawn.boxes.map((b) => b.h)).size === 1, "one height for every box");
+        assert.deepEqual(
+          drawn.boxes.map((b) => b.labelLines.join(" ")),
+          process.stages.map((s) => s.label),
+          "every label is drawn in full, word for word",
+        );
+        assert.deepEqual(
+          drawn.boxes.map((b) => b.detailLines.join(" ")),
+          process.stages.map((s) => s.detail),
+          "every note is drawn in full",
+        );
+      });
+    }
+  }
+
+  it("a label with a word wider than its box is broken, never drawn outside it", () => {
+    const stages = [...PROCESS_UPLOAD_LONG.stages];
+    stages[0] = { label: "Coffee goes through electrochemicalpurificationprocessing first", detail: "" };
+    const process = { ...PROCESS_UPLOAD_LONG, stages };
+    assert.deepEqual(validateProcess(process, { upload: true }), []);
+    for (const columns of [1, 2] as const) checkProcessLayout(processLayout(process, columns), `long word ${columns}col`);
+  });
 
   it("draws the stages in order, one arrow between each pair, plus the loop for a cycle", () => {
     const linear = processLayout(PROCESS_LINEAR, 2);
@@ -584,5 +663,67 @@ describe("markTask1 with a process or a map as ground truth", () => {
     assert.match(prompts[0], /This is a process diagram/);
     // No overview: the cap applies to a process too.
     assert.equal(result.criteria.task_achievement.band, 5);
+  });
+
+  it("an uploaded process with long labels: marking and coaching get every stage's full wording as ground truth", async () => {
+    const specs = [PROCESS_UPLOAD_LONG];
+    const keyFeatures = task1KeyFeatures(specs);
+    const evidence = {
+      claims: [{ quote: "the beans are roasted before they are dried", verdict: "wrong_trend", explanation: "Drying comes first." }],
+      overview: { present: true, quote: "Overall, there are eight stages." },
+      keyFeatures: [],
+    };
+    const { prompts, generate } = recorder(evidence);
+    await markTask1(
+      {
+        question: "The diagram shows how instant coffee is produced.",
+        specs,
+        keyFeatures,
+        essay: "Overall, there are eight stages. The beans are roasted before they are dried.",
+        timeLimitSec: 1200,
+        timeUsedSec: 900,
+      },
+      { generate },
+    );
+    // Pass 1, the evidence pass, reads the ground truth: every label in full, in order, with its note.
+    PROCESS_UPLOAD_LONG.stages.forEach((stage, i) => {
+      const line = `Stage ${i + 1}. ${stage.label}${stage.detail ? ` (${stage.detail})` : ""}`;
+      assert.ok(prompts[0].includes(line), `evidence pass is missing: ${line}`);
+    });
+    // The answer key the upload route stores is written from the same full labels.
+    const features = keyFeatures.map((f) => f.text).join("\n");
+    assert.ok(features.includes(`"${PROCESS_UPLOAD_LONG.stages[0].label}"`));
+    assert.ok(features.includes(PROCESS_UPLOAD_LONG.stages[7].label));
+    for (const stage of PROCESS_UPLOAD_LONG.stages) assert.ok(prompts[0].includes(stage.label));
+
+    // Pass 3, coaching, writes the model answer from the same full stage list.
+    const coachPrompts: string[] = [];
+    const coachGenerate = async (options: { prompt: string }) => {
+      coachPrompts.push(options.prompt);
+      return {
+        data: {
+          topFixes: ["Keep the stages in order."],
+          corrections: [],
+          paragraphRewrite: { original: "", rewritten: "" },
+          vocabulary: [],
+          modelAnswer: "word ".repeat(200).trim(),
+        },
+        model: "fake-model",
+      };
+    };
+    const sixes = Object.fromEntries(
+      ["task_achievement", "coherence_cohesion", "lexical_resource", "grammatical_range_accuracy"].map((c) => [
+        c,
+        { band: 6, modelBand: 6, evidence: [], whyNotNextBand: "x" },
+      ]),
+    ) as never;
+    await coachTask1(
+      { targetBand: "7.0", question: "The diagram shows how instant coffee is produced.", specs, essay: "Overall, there are eight stages.", criteria: sixes },
+      { generate: coachGenerate as never },
+    );
+    for (const stage of PROCESS_UPLOAD_LONG.stages) {
+      assert.ok(coachPrompts[0].includes(stage.label), `coaching is missing: ${stage.label}`);
+      if (stage.detail) assert.ok(coachPrompts[0].includes(stage.detail), `coaching is missing: ${stage.detail}`);
+    }
   });
 });

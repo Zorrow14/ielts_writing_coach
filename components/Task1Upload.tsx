@@ -8,8 +8,10 @@
  *   1. The photo is shrunk here (canvas, at most 2000 px, JPEG) and sent once
  *      to /api/prompts/extract, which reads it and keeps nothing.
  *   2. The draft comes back as editable fields. Every change is checked
- *      against the same rules the server uses (lib/task1/upload.ts), and the
- *      visual is redrawn from the corrected figures.
+ *      against the same rules the server uses (lib/task1/upload.ts). A chart
+ *      is redrawn from the corrected figures. A process is not: its labels
+ *      keep a real paper's full wording (up to 15 words), so the photo beside
+ *      the stage list is the check, and later pages draw it in taller boxes.
  *   3. "Save and start" sends only the confirmed figures to
  *      /api/prompts/upload, then starts an attempt.
  *
@@ -36,7 +38,8 @@ import {
   type UploadForm,
   type VisualForm,
 } from "@/lib/task1/upload";
-import type { ProcessSpec } from "@/lib/task1/process";
+import { UPLOAD_LABEL_MAX_WORDS, type ProcessSpec } from "@/lib/task1/process";
+import { isProcess } from "@/lib/task1/visual";
 
 type Failure = { message: string; reference: string | null };
 type Busy = "reading" | "practice" | "exam" | null;
@@ -233,6 +236,11 @@ function ChartFields({
 // Editing a process: the stages in order
 // ---------------------------------------------------------------------------
 
+/** Enough rows to show a stage's text in full at a narrow width; CSS grows it further where supported. */
+function rowsFor(text: string): number {
+  return Math.min(6, Math.max(1, Math.ceil(text.length / 40)));
+}
+
 function ProcessFields({ process, onChange }: { process: ProcessSpec; onChange: (next: ProcessSpec) => void }) {
   const set = (patch: Partial<ProcessSpec>) => onChange({ ...process, ...patch });
   const setStage = (s: number, patch: Partial<ProcessSpec["stages"][number]>) =>
@@ -262,21 +270,35 @@ function ProcessFields({ process, onChange }: { process: ProcessSpec; onChange: 
           </select>
         </div>
       </div>
+      <p id="up-stage-hint" className="field__hint">
+        Copy each stage&rsquo;s full wording from your picture, up to {UPLOAD_LABEL_MAX_WORDS} words. Your answer is
+        marked against exactly these words.
+      </p>
       <ol className="upload-stages">
         {process.stages.map((stage, s) => (
           <li key={s} className="upload-stage">
             <div className="field">
               <label htmlFor={`up-stage-${s}`} className="field__label">
-                Stage {s + 1} (at most four words)
+                Stage {s + 1}
               </label>
-              <input id={`up-stage-${s}`} value={stage.label} onChange={(e) => setStage(s, { label: e.target.value })} />
+              {/* A text area, so a long label is shown in full and wraps as it is edited. */}
+              <textarea
+                id={`up-stage-${s}`}
+                className="upload-stage__text"
+                rows={rowsFor(stage.label)}
+                aria-describedby="up-stage-hint"
+                value={stage.label}
+                onChange={(e) => setStage(s, { label: e.target.value })}
+              />
             </div>
             <div className="field">
               <label htmlFor={`up-stage-${s}-detail`} className="field__label">
                 Note (optional)
               </label>
-              <input
+              <textarea
                 id={`up-stage-${s}-detail`}
+                className="upload-stage__text"
+                rows={rowsFor(stage.detail)}
                 value={stage.detail}
                 onChange={(e) => setStage(s, { detail: e.target.value })}
               />
@@ -489,6 +511,13 @@ export default function Task1Upload() {
                 </ul>
               </div>
             </div>
+          ) : draft.specs.some(isProcess) ? (
+            // A real diagram's labels can be long: your own picture beside the stage list is the
+            // check, so it is not redrawn here. Later pages draw it with boxes tall enough for them.
+            <p className="muted">
+              Your picture and the stage list above are what you will write about. Pages after this one draw the stages
+              as numbered boxes, from these words.
+            </p>
           ) : (
             <>
               <h3>How it will look</h3>

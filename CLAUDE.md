@@ -134,7 +134,7 @@ type + topic -> Gemini writes visual_spec + answer_key (JSON)
 ```
 
 - Line, bar, pie → Recharts; table → HTML table; mixed → two specs on one topic. Validation: array lengths match, values positive, pie sums to about 100, 3 to 6 categories or series.
-- Process → SVG numbered boxes and arrows, 5 to 9 stages, labels of 4 words or fewer, linear or cycle.
+- Process → SVG numbered boxes and arrows, 5 to 9 stages, labels of 4 words or fewer, linear or cycle. Uploaded processes (`validateProcess(spec, { upload: true })`) keep a real paper's wording: labels up to 15 words, notes up to 200 characters; `processLayout` then makes every box taller to fit, never cutting text.
 - Map → SVG grid (e.g. 20×14) with a fixed feature vocabulary (road, building, river, lake, park, trees, farmland, beach, bridge) in an earlier and a later state. Validate: features in bounds, no building overlap, unique labels, 3 to 6 changes. **Code computes the change list** (added, removed, moved, replaced) by diffing the two states.
 - **Code computes key features** (highest, lowest, biggest change, crossovers) from the numbers. Gemini only words them. The task instruction text is a fixed template in code, not model output.
 - Every visual has a screen-reader text description, and every chart has a data-table alternative.
