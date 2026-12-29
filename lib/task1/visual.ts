@@ -5,7 +5,8 @@
  *
  *   chart    line, bar, pie, table (spec.ts); a mixed prompt holds two
  *   process  a stage list (process.ts)
- *   map      an earlier and a later state (map.ts)
+ *   map      an earlier and a later state on a grid (map.ts)
+ *   map_list an uploaded pair of maps, kept as words (map-list.ts)
  *
  * Pure. Relative imports only (tests run compiled).
  */
@@ -22,9 +23,10 @@ import {
   type KeyFeature,
 } from "./spec";
 import { mapKeyFeatures, mapText, validateMap, type MapSpec } from "./map";
+import { mapListKeyFeatures, mapListText, type MapListSpec } from "./map-list";
 import { processKeyFeatures, processText, validateProcess, type ProcessSpec } from "./process";
 
-export type VisualSpec = ChartSpec | ProcessSpec | MapSpec;
+export type VisualSpec = ChartSpec | ProcessSpec | MapSpec | MapListSpec;
 
 export const TASK1_VISUAL_SUBTYPES = [...CHART_SUBTYPES, "process", "map"] as const;
 export type Task1Subtype = (typeof TASK1_VISUAL_SUBTYPES)[number];
@@ -41,6 +43,11 @@ export function isMap(spec: VisualSpec): spec is MapSpec {
   return spec.kind === "map";
 }
 
+/** An uploaded pair of maps: feature and change lists, no drawing. */
+export function isMapList(spec: VisualSpec): spec is MapListSpec {
+  return spec.kind === "map_list";
+}
+
 export function isChartSubtype(subtype: Task1Subtype): subtype is ChartSubtype {
   return (CHART_SUBTYPES as readonly string[]).includes(subtype);
 }
@@ -48,7 +55,7 @@ export function isChartSubtype(subtype: Task1Subtype): subtype is ChartSubtype {
 /** "line graph", "process diagram", "maps". */
 export function visualKindName(spec: VisualSpec): string {
   if (isProcess(spec)) return "process diagram";
-  if (isMap(spec)) return "maps";
+  if (isMap(spec) || isMapList(spec)) return "maps";
   return KIND_NAME[spec.kind as ChartKind];
 }
 
@@ -76,7 +83,9 @@ export function task1KeyFeatures(specs: VisualSpec[]): KeyFeature[] {
       ? processKeyFeatures(spec, chart)
       : isMap(spec)
         ? mapKeyFeatures(spec, chart)
-        : chartKeyFeatures([spec]).map((feature) => ({ ...feature, chart })),
+        : isMapList(spec)
+          ? mapListKeyFeatures(spec, chart)
+          : chartKeyFeatures([spec]).map((feature) => ({ ...feature, chart })),
   );
   return features.map((feature, index) => ({ ...feature, id: `k${index + 1}` }));
 }
@@ -94,12 +103,18 @@ function chartText(spec: ChartSpec, index: number): string {
 
 /**
  * The visuals as the marker reads them: figures for a chart, the stage list
- * for a process, both states and the code-computed change list for a map.
- * Built from the same stored spec the browser draws.
+ * for a process, both states and the change list for a map (computed by code
+ * for a generated one, confirmed by the learner for an uploaded one).
+ * Built from the same stored spec the browser shows.
  */
 export function groundTruthText(specs: VisualSpec[]): string {
   return specs
-    .map((spec, index) => (isProcess(spec) ? processText(spec, index) : isMap(spec) ? mapText(spec, index) : chartText(spec, index)))
+    .map((spec, index) => {
+      if (isProcess(spec)) return processText(spec, index);
+      if (isMap(spec)) return mapText(spec, index);
+      if (isMapList(spec)) return mapListText(spec, index);
+      return chartText(spec, index);
+    })
     .join("\n\n");
 }
 
@@ -108,7 +123,7 @@ export function visualGuidance(specs: VisualSpec[]): string {
   if (specs.some(isProcess)) {
     return "This is a process diagram. Claims are about the stages, their order and what happens at each. A detail paragraph reports the stages in sequence (first, next, after that, finally), often in the passive.";
   }
-  if (specs.some(isMap)) {
+  if (specs.some((spec) => isMap(spec) || isMapList(spec))) {
     return "These are two maps of one place at different times. Claims are about the features, where they are, and how they changed. A detail paragraph reports the changes by area of the map (in the north, to the east of the road), mostly in the passive.";
   }
   return "These are charts or tables. Claims are about figures, rankings, comparisons and trends. A detail paragraph compares specific figures.";

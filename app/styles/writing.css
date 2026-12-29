@@ -820,6 +820,22 @@
     grid-column: 1 / -1;
   }
 
+  /* One field per row (a map's change): its remove button sits beside it. */
+  .upload-stage--single > .field:first-child {
+    grid-column: auto;
+  }
+
+  /* A map feature and its place share a row where there is room, so long lists stay short. */
+  @container page (min-width: 34rem) {
+    .upload-stage--pair {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+    }
+
+    .upload-stage--pair > .field:first-child {
+      grid-column: auto;
+    }
+  }
+
   /* A stage label or note: shown in full however long, growing with its text where the browser can. */
   .field textarea.upload-stage__text {
     min-height: var(--tap-min);

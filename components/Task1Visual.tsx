@@ -10,7 +10,9 @@
  *
  * Every chart has a screen-reader description and a data-table alternative.
  * A "table" visual is the table itself. Process diagrams and maps are drawn
- * by ProcessDiagram and MapView from layouts computed in lib/task1.
+ * by ProcessDiagram and MapView from layouts computed in lib/task1. An
+ * uploaded pair of maps is lists of words (MapListView); pass showChanges
+ * only once the answer is handed in, because its change list gives it away.
  */
 import {
   Bar,
@@ -36,7 +38,8 @@ import {
   seriesKey,
   type ChartSpec,
 } from "@/lib/task1/spec";
-import { isMap, isProcess, type VisualSpec } from "@/lib/task1/visual";
+import { isMap, isMapList, isProcess, type VisualSpec } from "@/lib/task1/visual";
+import MapListView from "./MapListView";
 import MapView from "./MapView";
 import ProcessDiagram from "./ProcessDiagram";
 
@@ -203,7 +206,7 @@ export function ChartView({ spec, index }: { spec: ChartSpec; index?: number }) 
   );
 }
 
-export default function Task1Visual({ specs }: { specs: VisualSpec[] }) {
+export default function Task1Visual({ specs, showChanges = false }: { specs: VisualSpec[]; showChanges?: boolean }) {
   return (
     <div className="t1-visuals">
       {specs.map((spec, i) =>
@@ -211,6 +214,8 @@ export default function Task1Visual({ specs }: { specs: VisualSpec[] }) {
           <ProcessDiagram key={i} spec={spec} index={i} />
         ) : isMap(spec) ? (
           <MapView key={i} spec={spec} index={i} />
+        ) : isMapList(spec) ? (
+          <MapListView key={i} spec={spec} showChanges={showChanges} />
         ) : (
           <ChartView key={i} spec={spec} index={i} />
         ),

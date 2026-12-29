@@ -51,6 +51,7 @@ describe("Phase 3: process diagrams and maps are drawn and marked from the store
     const code = codeOnly(read("components/Task1Visual.tsx"));
     assert.match(code, /isProcess\(spec\) \?\s*\(\s*<ProcessDiagram key=\{i\} spec=\{spec\}/);
     assert.match(code, /isMap\(spec\) \?\s*\(\s*<MapView key=\{i\} spec=\{spec\}/);
+    assert.match(code, /isMapList\(spec\) \?\s*\(\s*<MapListView key=\{i\} spec=\{spec\}/);
   });
 
   it("ProcessDiagram takes every position from processLayout (tested for bounds and overlaps)", () => {

@@ -86,7 +86,7 @@ describe("validateUpload: the learner's corrected draft", () => {
 
     assert.ok(validateUpload(draft(LINE, BAR, PIE)).some((e) => /at most two charts/.test(e)));
     assert.ok(validateUpload(draft(PROCESS_LINEAR, BAR)).some((e) => /on its own/.test(e)));
-    assert.ok(validateUpload(draft(MAP)).some((e) => /Only charts, tables and process/.test(e)));
+    assert.ok(validateUpload(draft(MAP)).some((e) => /Only charts, tables, process diagrams and map lists/.test(e)));
     assert.ok(validateUpload(draft()).some((e) => /no visual/.test(e)));
     assert.ok(validateUpload({ description: "Short", specs: [LINE] }).some((e) => /task sentence/.test(e)));
   });
@@ -143,7 +143,7 @@ describe("the confirm form: figures are typed as text", () => {
     assert.equal(figureText(1 / 3), "0.3333");
   });
 
-  it("a map cannot become a form", () => {
+  it("a grid map cannot become a form (an uploaded map is a list: map-list.test.ts)", () => {
     assert.throws(() => formFromDraft(draft(MAP)));
   });
 });
@@ -185,7 +185,7 @@ describe("draftFrom: the model's reply as a draft", () => {
     assert.deepEqual(d.specs, [{ kind: "process", title: "Making tea", layout: "linear", stages: [{ label: "Boil water", detail: "" }] }]);
   });
 
-  it("a map, an unknown picture, or an empty answer is refused", () => {
+  it("a map without its lists, an unknown picture, or an empty answer is refused", () => {
     const reason = (fn: () => unknown) => {
       try {
         fn();
@@ -240,7 +240,7 @@ describe("confirmedDraftSchema: what the save route accepts", () => {
     assert.equal(JSON.stringify(parsed).includes("base64"), false);
   });
 
-  it("refuses a map, a missing figure (NaN arrives as null), and three visuals", () => {
+  it("refuses a grid map, a missing figure (NaN arrives as null), and three visuals", () => {
     assert.equal(confirmedDraftSchema.safeParse(draft(MAP)).success, false);
     const nan = JSON.parse(JSON.stringify(draft({ ...LINE, series: [{ name: "A", values: [1, Number.NaN, 3, 4, 5] }] })));
     assert.equal(confirmedDraftSchema.safeParse(nan).success, false);

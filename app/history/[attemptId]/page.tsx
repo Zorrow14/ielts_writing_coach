@@ -358,7 +358,7 @@ export default async function AttemptPage({
                 <p key={i}>{para}</p>
               ))}
             </div>
-            <Task1Visual specs={prompt.specs} />
+            <Task1Visual specs={prompt.specs} showChanges={attempt.status !== "drafting"} />
           </>
         )}
       </section>

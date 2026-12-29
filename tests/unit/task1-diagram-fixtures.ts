@@ -1,5 +1,6 @@
 /** Hand-made process and map specs for the Phase 3 tests. Invented, like every prompt in the app. */
 import type { MapSpec } from "../../lib/task1/map";
+import type { MapListSpec } from "../../lib/task1/map-list";
 import type { ProcessSpec } from "../../lib/task1/process";
 
 export const PROCESS_LINEAR: ProcessSpec = {
@@ -100,3 +101,54 @@ export const MAP: MapSpec = {
 export function cloneMap(): MapSpec {
   return JSON.parse(JSON.stringify(MAP)) as MapSpec;
 }
+
+/** An uploaded pair of maps, as confirmed: an invented village with ten changes and features no grid type covers. */
+export const MAP_LIST: MapListSpec = {
+  kind: "map_list",
+  title: "Harlow Bay, 1990 and 2025",
+  before: {
+    label: "1990",
+    features: [
+      { label: "Farmland", place: "north-west" },
+      { label: "Woodland", place: "west, below the Farmland" },
+      { label: "Main Road", place: "centre, running north to south" },
+      { label: "Coast Road", place: "south, running east from Main Road" },
+      { label: "School", place: "north, east of Main Road" },
+      { label: "Cottages", place: "north-east" },
+      { label: "Fish Market", place: "east of Main Road" },
+      { label: "Beach", place: "along the south" },
+      { label: "Pier", place: "south-east, from the Beach into the Sea" },
+      { label: "Sea", place: "" },
+    ],
+  },
+  after: {
+    label: "2025",
+    features: [
+      { label: "Golf Course", place: "north-west" },
+      { label: "Apartments", place: "west" },
+      { label: "Car Park", place: "between the Apartments and Main Road" },
+      { label: "Main Road", place: "centre, running north to south" },
+      { label: "Coast Road", place: "south, running across the whole village" },
+      { label: "School", place: "north, east of Main Road" },
+      { label: "Cottages", place: "north-east" },
+      { label: "Restaurants", place: "east of Main Road" },
+      { label: "Hotel", place: "east, beside the Restaurants" },
+      { label: "Footpath", place: "south-west, from Coast Road to the Beach" },
+      { label: "Beach", place: "along the south" },
+      { label: "Marina", place: "south-east" },
+      { label: "Sea", place: "" },
+    ],
+  },
+  changes: [
+    "The Farmland was replaced by a Golf Course.",
+    "The Woodland was replaced by Apartments.",
+    "A Car Park was added west of Main Road.",
+    "The Fish Market was replaced by Restaurants.",
+    "A Hotel was added in the east.",
+    "A Footpath was added from Coast Road to the Beach.",
+    "The Pier was replaced by a Marina.",
+    "The School was enlarged.",
+    "The area of Cottages was reduced.",
+    "Coast Road was extended to the west.",
+  ],
+};

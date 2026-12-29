@@ -51,7 +51,7 @@ describe("an uploaded image is processed and discarded", () => {
   });
 
   it("nothing on the upload path writes a file or uses blob storage", () => {
-    for (const file of [EXTRACT, "app/api/prompts/upload/route.ts", "lib/task1/extract.ts", "lib/task1/upload.ts", "components/Task1Upload.tsx"]) {
+    for (const file of [EXTRACT, "app/api/prompts/upload/route.ts", "lib/task1/extract.ts", "lib/task1/upload.ts", "lib/task1/map-list.ts", "components/Task1Upload.tsx", "components/MapListFields.tsx"]) {
       const source = read(file);
       for (const path of imports(source)) {
         assert.ok(!/^(node:)?fs(\/promises)?$|@vercel\/blob|^node:os$/.test(path), `${file} imports ${path}`);
@@ -141,6 +141,17 @@ describe("every chart has a data-table alternative", () => {
       const tables = [...source.matchAll(/<table\b/g)].length;
       assert.ok(tables >= charts, `${page}: ${charts} charts but ${tables} tables`);
     }
+  });
+
+  it("an uploaded map's change list is hidden until the answer is handed in", () => {
+    const view = codeOnly(read("components/MapListView.tsx"));
+    assert.ok(view.indexOf("spec.changes") > view.indexOf("{showChanges ?"), "changes drawn outside the showChanges guard");
+    assert.match(codeOnly(read("components/Task1Visual.tsx")), /showChanges = false/);
+    for (const file of ["app/write/[attemptId]/page.tsx", "components/FullTestWriter.tsx", "components/Task1Upload.tsx"]) {
+      assert.doesNotMatch(codeOnly(read(file)), /showChanges/, file);
+    }
+    assert.match(read("app/history/[attemptId]/page.tsx"), /showChanges=\{attempt\.status !== "drafting"\}/);
+    assert.match(codeOnly(read("app/results/[attemptId]/page.tsx")), /<Task1Visual specs=\{prompt\.specs\} showChanges \/>/);
   });
 
   it("process diagrams and maps: the drawing is hidden, a text description is linked", () => {

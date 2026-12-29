@@ -54,7 +54,7 @@ import {
 import { marksLeftFrom } from "@/lib/history";
 import { usageToday } from "@/lib/rate-limit";
 import { isUuid } from "@/lib/route-helpers";
-import { isChart, visualName, type VisualSpec } from "@/lib/task1/visual";
+import { isChart, isMap, isMapList, visualName, type VisualSpec } from "@/lib/task1/visual";
 import { isTask2Type, TASK2_TYPE_NAME } from "@/lib/task2/spec";
 import { DATE_TIME_FORMAT } from "@/lib/time";
 
@@ -91,13 +91,16 @@ const MAP_VERDICT: VerdictWords = {
 
 function verdictWords(specs: VisualSpec[]): VerdictWords {
   if (specs.every(isChart)) return CHART_VERDICT;
-  return specs.some((s) => s.kind === "map") ? MAP_VERDICT : PROCESS_VERDICT;
+  return specs.some((s) => isMap(s) || isMapList(s)) ? MAP_VERDICT : PROCESS_VERDICT;
 }
 
 /** "figure and trend", "stage", "feature and change": what the claim check looked at. */
 function claimsAbout(specs: VisualSpec[]): string {
   if (specs.every(isChart)) return "Every figure and trend in your answer, checked against the chart's data.";
-  if (specs.some((s) => s.kind === "map")) {
+  if (specs.some(isMapList)) {
+    return "Every feature, place and change in your answer, checked against the lists you confirmed for your maps.";
+  }
+  if (specs.some(isMap)) {
     return "Every feature, place and change in your answer, checked against the maps and the change list computed from them.";
   }
   return "Every stage and step in your answer, checked against the diagram's stage list.";
@@ -668,7 +671,7 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
                 <p key={i}>{para}</p>
               ))}
             </div>
-            <Task1Visual specs={prompt.specs} />
+            <Task1Visual specs={prompt.specs} showChanges />
           </>
         )}
         <h2 className="result__label">Your answer</h2>

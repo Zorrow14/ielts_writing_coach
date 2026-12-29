@@ -233,7 +233,9 @@ export type KeyFeatureType =
   | "map_reduced"
   | "map_extended"
   | "map_shortened"
-  | "map_rerouted";
+  | "map_rerouted"
+  // Uploaded maps (map-list.ts): one per change the learner confirmed
+  | "map_change";
 
 export type KeyFeature = {
   /** Stable within a prompt: "k1", "k2", ... The marker reports coverage by id. */

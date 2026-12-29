@@ -89,8 +89,8 @@ export async function POST(request: Request) {
         log,
         422,
         error.reason === "map"
-          ? "That looks like a map. Maps cannot be uploaded yet: try a chart, a table or a process diagram, or make a map question on the Generate tab."
-          : "We could not find a chart, table or process diagram in that image. Try a clearer, straight-on photo of the visual.",
+          ? "We need exactly two maps of the same place, before and after, in one picture. Take a photo that shows both."
+          : "We could not find a chart, table, process diagram or pair of maps in that image. Try a clearer, straight-on photo of the visual.",
         { errorKind: `unsupported_${error.reason}` },
       );
     }

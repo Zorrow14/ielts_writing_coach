@@ -55,7 +55,7 @@ import { task1Question } from "../../lib/task1/spec";
 import type { UploadDraft } from "../../lib/task1/upload";
 import { task1KeyFeatures, type VisualSpec } from "../../lib/task1/visual";
 import { buildTask2 } from "../../lib/task2/spec";
-import { MAP, PROCESS_LINEAR, PROCESS_UPLOAD_LONG } from "../unit/task1-diagram-fixtures";
+import { MAP, MAP_LIST, PROCESS_LINEAR, PROCESS_UPLOAD_LONG } from "../unit/task1-diagram-fixtures";
 import { BAR, LINE, PIE, TABLE } from "../unit/task1-fixtures";
 
 // ---------------------------------------------------------------------------
@@ -227,6 +227,7 @@ async function seed(): Promise<Seeded> {
   const process = await task1Prompt(user, "process", [PROCESS_LINEAR], "A production process");
   const map = await task1Prompt(user, "map", [MAP], "Changes to a town");
   const longProcess = await task1Prompt(user, "process", [PROCESS_UPLOAD_LONG], "Instant coffee");
+  const mapList = await task1Prompt(user, "map", [MAP_LIST], "Harlow Bay");
   const essay = await task2Prompt(user);
 
   const t1Marked = (await markedWithCoaching(user, mixed, ESSAY_T1, 150, 6)).attemptId;
@@ -236,6 +237,8 @@ async function seed(): Promise<Seeded> {
   const processDraft = await drafting(user, process, "The diagram shows how the product is made.");
   const mapDraft = await drafting(user, map, "The maps show how the town changed.");
   const longProcessDraft = await drafting(user, longProcess, "The diagram shows how instant coffee is made.");
+  const mapListDraft = await drafting(user, mapList, "The maps show how the village changed.");
+  const mapListMarked = (await markedWithCoaching(user, mapList, ESSAY_T1, 150, 6)).attemptId;
   const t2Draft = await drafting(user, essay, "Some people think homework is unnecessary.");
   await addVocab(user, { phrase: "level off", meaning: "stop rising or falling", example: "Sales levelled off in 2010." });
 
@@ -256,6 +259,8 @@ async function seed(): Promise<Seeded> {
       `/write/${processDraft}`,
       `/write/${mapDraft}`,
       `/write/${longProcessDraft}`,
+      `/write/${mapListDraft}`,
+      `/results/${mapListMarked}`,
       `/write/${t2Draft}`,
       `/results/${t1Marked}`,
       `/results/${t2Marked}`,
@@ -370,6 +375,7 @@ const UPLOAD_DRAFTS: Array<{ name: string; draft: UploadDraft }> = [
     name: "process with long labels",
     draft: { description: "The diagram below shows how instant coffee is produced.", specs: [PROCESS_UPLOAD_LONG] },
   },
+  { name: "maps", draft: { description: "The maps below show changes to the village of Harlow Bay.", specs: [MAP_LIST] } },
 ];
 
 async function uploadConfirm(page: Page, draft: UploadDraft) {
@@ -459,7 +465,7 @@ describe("signed-in pages pass axe (WCAG 2.2 A and AA)", { skip: refused ?? fals
       console.log(`\n[${f.impact}] ${f.rule} on ${f.where}: ${f.help}`);
       for (const node of f.nodes) console.log(`    ${node}`);
     }
-    assert.ok(audited >= VIEWPORTS.length * 27, `only ${audited} page checks ran`);
+    assert.ok(audited >= VIEWPORTS.length * 30, `only ${audited} page checks ran`);
     assert.equal(findings.length, 0, `${findings.length} accessibility violations (listed above)`);
   });
 });

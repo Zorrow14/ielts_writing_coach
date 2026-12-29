@@ -2,7 +2,7 @@
 
 /**
  * Your own Task 1 image (plan Phase 6): upload a photo or screenshot of a
- * chart, table or process diagram, check what was read from it in a table,
+ * chart, table, process diagram or pair of maps, check what was read from it,
  * then write and be marked as usual.
  *
  *   1. The photo is shrunk here (canvas, at most 2000 px, JPEG) and sent once
@@ -12,6 +12,7 @@
  *      is redrawn from the corrected figures. A process is not: its labels
  *      keep a real paper's full wording (up to 15 words), so the photo beside
  *      the stage list is the check, and later pages draw it in taller boxes.
+ *      A pair of maps is lists of words and is never drawn (map-list.ts).
  *   3. "Save and start" sends only the confirmed figures to
  *      /api/prompts/upload, then starts an attempt.
  *
@@ -24,6 +25,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import ErrorReference from "./ErrorReference";
 import Icon from "./Icon";
+import MapListFields from "./MapListFields";
 import Task1Visual from "./Task1Visual";
 import { referenceFrom } from "@/lib/error-reference";
 import { CHART_KINDS, KIND_NAME, type ChartKind } from "@/lib/task1/spec";
@@ -39,7 +41,7 @@ import {
   type VisualForm,
 } from "@/lib/task1/upload";
 import { UPLOAD_LABEL_MAX_WORDS, type ProcessSpec } from "@/lib/task1/process";
-import { isProcess } from "@/lib/task1/visual";
+import { isMapList, isProcess } from "@/lib/task1/visual";
 
 type Failure = { message: string; reference: string | null };
 type Busy = "reading" | "practice" | "exam" | null;
@@ -431,12 +433,12 @@ export default function Task1Upload() {
       <form className="card t1-gen__form" onSubmit={read}>
         <div className="field">
           <label htmlFor="upload-image" className="field__label">
-            Image of a chart, table or process diagram
+            Image of a chart, table, process diagram or pair of maps
           </label>
           <input id="upload-image" name="image" type="file" accept="image/png,image/jpeg,image/webp" />
           <p className="field__hint">
-            A photo or screenshot, PNG, JPEG or WebP. It is read once to copy out the figures and is never stored. Maps
-            cannot be uploaded.
+            A photo or screenshot, PNG, JPEG or WebP. It is read once to copy out what it shows and is never stored. For
+            maps, use one picture that shows both, before and after.
           </p>
         </div>
         <div className="button-row">
@@ -463,8 +465,8 @@ export default function Task1Upload() {
         <section className="card t1-gen__result" aria-labelledby="upload-check-title">
           <h2 id="upload-check-title">Check what was read</h2>
           <p className="muted">
-            The AI copied these figures from your image and can misread them. Compare them with your picture and fix
-            anything that is wrong. Your answer will be marked against these figures.
+            The AI copied this from your image and can misread it. Compare it with your picture and fix anything that is
+            wrong. Your answer will be marked against what you confirm here.
           </p>
           <div className="upload-check">
             {preview ? (
@@ -493,6 +495,8 @@ export default function Task1Upload() {
               {form.visuals.map((visual, i) =>
                 visual.kind === "process" ? (
                   <ProcessFields key={i} process={visual} onChange={(next) => setVisual(i, next)} />
+                ) : visual.kind === "map_list" ? (
+                  <MapListFields key={i} maps={visual} onChange={(next) => setVisual(i, next)} />
                 ) : (
                   <ChartFields key={i} chart={visual} index={i} onChange={(next) => setVisual(i, next)} />
                 ),
@@ -517,6 +521,11 @@ export default function Task1Upload() {
             <p className="muted">
               Your picture and the stage list above are what you will write about. Pages after this one draw the stages
               as numbered boxes, from these words.
+            </p>
+          ) : draft.specs.some(isMapList) ? (
+            <p className="muted">
+              While you write you will see both feature lists, but not the changes. Your picture is not saved, so keep the
+              original beside you.
             </p>
           ) : (
             <>

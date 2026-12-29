@@ -9,15 +9,17 @@
  * The photo itself is never stored: only the confirmed spec is, and from then
  * on the visual is drawn from that spec like any other.
  *
- * Charts (one, or two for a mixed task) and process diagrams can be uploaded.
- * Maps cannot: a grid layout read from a photo is unreliable, and correcting
- * one in a table is impractical (owner's decision, 16 Dec 2026).
+ * Charts (one, or two for a mixed task), process diagrams and pairs of maps
+ * can be uploaded. A grid layout read from a photo is unreliable, so an
+ * uploaded map is kept as lists of features and changes in words, never as
+ * the grid a generated map uses (owner's decision, 29 Dec 2026; map-list.ts).
  *
  * Pure: no server code, no React. Relative imports only (tests run compiled).
  */
+import { validateMapList, type MapListSpec } from "./map-list";
 import { validateProcess, type ProcessSpec } from "./process";
 import { CHART_KINDS, validateSpec, type ChartSpec } from "./spec";
-import { isChart, isProcess, type Task1Subtype, type VisualSpec } from "./visual";
+import { isChart, isMapList, isProcess, type Task1Subtype, type VisualSpec } from "./visual";
 
 /** Below Vercel's 4.5 MB request body limit, with room for the form fields. */
 export const UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
@@ -68,7 +70,11 @@ export function validateUpload(draft: UploadDraft): string[] {
     // A real paper's labels are often whole sentences: the upload limits keep them in full.
     return [...errors, ...validateProcess(specs[0] as ProcessSpec, { upload: true })];
   }
-  if (!specs.every(isChart)) return [...errors, "Only charts, tables and process diagrams can be uploaded."];
+  if (specs.some(isMapList)) {
+    if (specs.length !== 1) return [...errors, "A pair of maps is uploaded on its own."];
+    return [...errors, ...validateMapList(specs[0] as MapListSpec)];
+  }
+  if (!specs.every(isChart)) return [...errors, "Only charts, tables, process diagrams and map lists can be uploaded."];
   if (specs.length > 2) return [...errors, "A Task 1 question has at most two charts."];
   specs.forEach((spec, index) => {
     const prefix = specs.length > 1 ? `Chart ${index + 1}: ` : "";
@@ -80,6 +86,7 @@ export function validateUpload(draft: UploadDraft): string[] {
 /** The prompt subtype an upload is saved as. Two charts are "mixed", whatever their kinds. */
 export function uploadSubtype(specs: VisualSpec[]): Task1Subtype {
   if (specs.length === 1 && isProcess(specs[0])) return "process";
+  if (specs.length === 1 && isMapList(specs[0])) return "map";
   if (specs.length === 2) return "mixed";
   const kind = specs[0]?.kind;
   if ((CHART_KINDS as readonly string[]).includes(kind)) return kind as Task1Subtype;
@@ -91,7 +98,7 @@ export function uploadSubtype(specs: VisualSpec[]): Task1Subtype {
 // ---------------------------------------------------------------------------
 
 export type ChartForm = Omit<ChartSpec, "series"> & { series: Array<{ name: string; values: string[] }> };
-export type VisualForm = ChartForm | ProcessSpec;
+export type VisualForm = ChartForm | ProcessSpec | MapListSpec;
 export type UploadForm = { description: string; visuals: VisualForm[] };
 
 /**
@@ -117,9 +124,11 @@ export function formFromDraft(draft: UploadDraft): UploadForm {
         ? { ...spec, stages: spec.stages.map((s) => ({ ...s })) }
         : isChart(spec)
           ? { ...spec, categories: [...spec.categories], series: spec.series.map((s) => ({ name: s.name, values: s.values.map(figureText) })) }
-          : (() => {
-              throw new Error("A map cannot be edited as an upload.");
-            })(),
+          : isMapList(spec)
+            ? structuredClone(spec)
+            : (() => {
+                throw new Error("A grid map cannot be edited as an upload.");
+              })(),
     ),
   };
 }
@@ -128,7 +137,7 @@ export function draftFromForm(form: UploadForm): UploadDraft {
   return {
     description: form.description,
     specs: form.visuals.map((visual): VisualSpec =>
-      visual.kind === "process"
+      visual.kind === "process" || visual.kind === "map_list"
         ? visual
         : { ...visual, series: visual.series.map((s) => ({ name: s.name, values: s.values.map(parseFigure) })) },
     ),
