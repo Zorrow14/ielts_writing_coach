@@ -1,6 +1,7 @@
 /** Hand-made process and map specs for the Phase 3 tests. Invented, like every prompt in the app. */
 import type { MapSpec } from "../../lib/task1/map";
 import type { MapListSpec } from "../../lib/task1/map-list";
+import type { MapSingleSpec } from "../../lib/task1/map-single";
 import type { ProcessSpec } from "../../lib/task1/process";
 
 export const PROCESS_LINEAR: ProcessSpec = {
@@ -101,6 +102,37 @@ export const MAP: MapSpec = {
 export function cloneMap(): MapSpec {
   return JSON.parse(JSON.stringify(MAP)) as MapSpec;
 }
+
+/**
+ * One uploaded map with two proposed sites, as confirmed. Text only: it is the
+ * list of features, never the picture. "Housing state" is misspelt on purpose,
+ * because names are kept exactly as printed, and it stands in two places.
+ */
+export const MAP_SINGLE: MapSingleSpec = {
+  kind: "map_single",
+  title: "City with two proposed school locations",
+  features: [
+    { label: "City centre", place: "in the middle of the map", site: false },
+    { label: "Park", place: "north-west, north of the river", site: false },
+    { label: "Housing state", place: "north, beside A1", site: false },
+    { label: "Housing state", place: "south-east, beside A2", site: false },
+    { label: "Business district", place: "east of the city centre", site: false },
+    { label: "Railway", place: "from the north to the city centre", site: false },
+    { label: "Road", place: "from the south-east to the city centre", site: false },
+    { label: "River", place: "running from west to east, south of the park", site: false },
+    { label: "A1", place: "north, beside the railway", site: true },
+    { label: "A2", place: "south-east, beside the road", site: true },
+  ],
+  comparisons: [
+    "A1 is north of the city centre and A2 is south-east of it.",
+    "A2 is closer to the city centre than A1.",
+    "The railway connects A1 to the city centre, while a road connects A2.",
+    "A1 is north of the river and A2 is south of it.",
+    "A1 is near the park, but A2 is far from any park.",
+    "Both A1 and A2 are next to a housing state.",
+    "A2 is nearer to the business district than A1.",
+  ],
+};
 
 /** An uploaded pair of maps, as confirmed: an invented village with ten changes and features no grid type covers. */
 export const MAP_LIST: MapListSpec = {

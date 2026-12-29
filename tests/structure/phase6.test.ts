@@ -51,7 +51,7 @@ describe("an uploaded image is processed and discarded", () => {
   });
 
   it("nothing on the upload path writes a file or uses blob storage", () => {
-    for (const file of [EXTRACT, "app/api/prompts/upload/route.ts", "lib/task1/extract.ts", "lib/task1/upload.ts", "lib/task1/map-list.ts", "components/Task1Upload.tsx", "components/MapListFields.tsx"]) {
+    for (const file of [EXTRACT, "app/api/prompts/upload/route.ts", "lib/task1/extract.ts", "lib/task1/upload.ts", "lib/task1/map-list.ts", "lib/task1/map-single.ts", "components/Task1Upload.tsx", "components/MapListFields.tsx", "components/MapSingleFields.tsx", "components/MapSingleView.tsx"]) {
       const source = read(file);
       for (const path of imports(source)) {
         assert.ok(!/^(node:)?fs(\/promises)?$|@vercel\/blob|^node:os$/.test(path), `${file} imports ${path}`);
@@ -152,6 +152,16 @@ describe("every chart has a data-table alternative", () => {
     }
     assert.match(read("app/history/[attemptId]/page.tsx"), /showChanges=\{attempt\.status !== "drafting"\}/);
     assert.match(codeOnly(read("app/results/[attemptId]/page.tsx")), /<Task1Visual specs=\{prompt\.specs\} showChanges \/>/);
+  });
+
+  it("a single map's comparisons are hidden until the answer is handed in, and no map spec has room for an image", () => {
+    const view = codeOnly(read("components/MapSingleView.tsx"));
+    assert.ok(view.indexOf("spec.comparisons") > view.indexOf("{showComparisons ?"), "comparisons drawn outside the guard");
+    assert.match(codeOnly(read("components/Task1Visual.tsx")), /<MapSingleView key=\{i\} spec=\{spec\} showComparisons=\{showChanges\} \/>/);
+    for (const file of ["lib/task1/map-list.ts", "lib/task1/map-single.ts", "components/MapSingleFields.tsx", "components/MapSingleView.tsx"]) {
+      assert.doesNotMatch(codeOnly(read(file)), /\b(image|photo|picture|preview|base64|bytes|blob)\b\s*[?:=]/i, file);
+      assert.doesNotMatch(codeOnly(read(file)), /<img\b|localStorage|sessionStorage|fetch\(/, file);
+    }
   });
 
   it("process diagrams and maps: the drawing is hidden, a text description is linked", () => {

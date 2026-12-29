@@ -20,9 +20,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - An end-to-end run against a production build with real Gemini passed the full flow.
 
 **Phase 6, your own Task 1 images and hardening: done (16 Dec 2026).** Built:
-- **Upload.** `/new/task1/upload` (`components/Task1Upload.tsx`) takes a chart, table, process diagram or pair of maps (maps since 29 Dec 2026).
+- **Upload.** `/new/task1/upload` (`components/Task1Upload.tsx`) takes a chart, table, process diagram, pair of maps or single map (maps since 29 Dec 2026).
   - An uploaded pair of maps is kept as words, not as the grid of a generated map, because grid positions read from a photo are unreliable: `kind: "map_list"` (`lib/task1/map-list.ts`), saved with subtype `map`. It holds each map's features (label and place) and the changes, all confirmed in `components/MapListFields.tsx`. `reviewMapList` names features that will count as unchanged, because Gemini often misses one that only grew, shrank or was extended.
-  - `components/MapListView.tsx` shows the two lists and never a drawing. The changes appear only after hand-in (`Task1Visual showChanges`). The picture must show exactly two maps.
+  - `components/MapListView.tsx` shows the two lists and never a drawing. The changes appear only after hand-in (`Task1Visual showChanges`).
+  - A single map, usually with proposed sites to compare, is `kind: "map_single"` (`lib/task1/map-single.ts`), also saved with subtype `map`: features (label exactly as printed, place, and a `site` tick) and comparison statements, which are the ground truth. It has its own form (`MapSingleFields`), view (`MapSingleView`, comparisons hidden until hand-in) and marker guidance (`MAP_SINGLE_GUIDANCE`), so marking of other visuals is untouched. `draftFrom` tells one map from two; three or more are refused with a 422.
+  - Known limits of the reading: it can misjudge which site is nearer the centre, or list a repeated area once. The confirm step is the safeguard.
   - The browser shrinks the photo (canvas, at most 2000 px, JPEG) and posts it once to `POST /api/prompts/extract`.
   - The route reads it in memory, checks the type from its bytes (`sniffImage`), spends one `extract` allowance and calls Gemini with the image inline (`generateJson({ image })`, `store: false`). It writes nothing to the database. The image is never stored or logged.
 - **Confirm.** The draft comes back as an editable form: a grid of figures, or the stage list for a process.
@@ -137,7 +139,7 @@ type + topic -> Gemini writes visual_spec + answer_key (JSON)
 
 - Line, bar, pie → Recharts; table → HTML table; mixed → two specs on one topic. Validation: array lengths match, values positive, pie sums to about 100, 3 to 6 categories or series.
 - Process → SVG numbered boxes and arrows, 5 to 9 stages, labels of 4 words or fewer, linear or cycle. Uploaded processes (`validateProcess(spec, { upload: true })`) keep a real paper's wording: labels up to 15 words, notes up to 200 characters; `processLayout` then makes every box taller to fit, never cutting text.
-- Map → SVG grid (e.g. 20×14) with a fixed feature vocabulary (road, building, river, lake, park, trees, farmland, beach, bridge) in an earlier and a later state. Validate: features in bounds, no building overlap, unique labels, 3 to 6 changes. **Code computes the change list** (added, removed, moved, replaced) by diffing the two states. One exception, uploaded maps (`map_list`): the learner confirms the change list Gemini drafted (owner's decision, 29 Dec 2026).
+- Map → SVG grid (e.g. 20×14) with a fixed feature vocabulary (road, building, river, lake, park, trees, farmland, beach, bridge) in an earlier and a later state. Validate: features in bounds, no building overlap, unique labels, 3 to 6 changes. **Code computes the change list** (added, removed, moved, replaced) by diffing the two states. One exception, uploaded maps: the learner confirms the change list (`map_list`) or comparisons (`map_single`) Gemini drafted (owner's decision, 29 Dec 2026).
 - **Code computes key features** (highest, lowest, biggest change, crossovers) from the numbers. Gemini only words them. The task instruction text is a fixed template in code, not model output.
 - Every visual has a screen-reader text description, and every chart has a data-table alternative.
 - An image-model route exists only as optional Phase 7, behind an env flag.

@@ -99,7 +99,7 @@ describe("from the model's reply to the save route", () => {
     assert.match(calls[0].prompt, /for each name printed on both maps, compare its width, height, length and position/);
   });
 
-  it("one map, three maps, or no lists at all is refused as a map", () => {
+  it("one map without its own lists, three maps, or no lists at all is refused as a map", () => {
     const refused = (maps: (typeof reply.maps)["maps"] | null) =>
       assert.throws(
         () => draftFrom({ ...reply, maps: maps ? { ...reply.maps, maps } : null }),

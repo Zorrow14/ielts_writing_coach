@@ -7,6 +7,7 @@
  *   process  a stage list (process.ts)
  *   map      an earlier and a later state on a grid (map.ts)
  *   map_list an uploaded pair of maps, kept as words (map-list.ts)
+ *   map_single one uploaded map with sites to compare, kept as words (map-single.ts)
  *
  * Pure. Relative imports only (tests run compiled).
  */
@@ -24,9 +25,10 @@ import {
 } from "./spec";
 import { mapKeyFeatures, mapText, validateMap, type MapSpec } from "./map";
 import { mapListKeyFeatures, mapListText, type MapListSpec } from "./map-list";
+import { MAP_SINGLE_GUIDANCE, mapSingleKeyFeatures, mapSingleText, type MapSingleSpec } from "./map-single";
 import { processKeyFeatures, processText, validateProcess, type ProcessSpec } from "./process";
 
-export type VisualSpec = ChartSpec | ProcessSpec | MapSpec | MapListSpec;
+export type VisualSpec = ChartSpec | ProcessSpec | MapSpec | MapListSpec | MapSingleSpec;
 
 export const TASK1_VISUAL_SUBTYPES = [...CHART_SUBTYPES, "process", "map"] as const;
 export type Task1Subtype = (typeof TASK1_VISUAL_SUBTYPES)[number];
@@ -48,6 +50,11 @@ export function isMapList(spec: VisualSpec): spec is MapListSpec {
   return spec.kind === "map_list";
 }
 
+/** One uploaded map: a feature list and comparisons, no drawing. */
+export function isMapSingle(spec: VisualSpec): spec is MapSingleSpec {
+  return spec.kind === "map_single";
+}
+
 export function isChartSubtype(subtype: Task1Subtype): subtype is ChartSubtype {
   return (CHART_SUBTYPES as readonly string[]).includes(subtype);
 }
@@ -56,6 +63,7 @@ export function isChartSubtype(subtype: Task1Subtype): subtype is ChartSubtype {
 export function visualKindName(spec: VisualSpec): string {
   if (isProcess(spec)) return "process diagram";
   if (isMap(spec) || isMapList(spec)) return "maps";
+  if (isMapSingle(spec)) return "map";
   return KIND_NAME[spec.kind as ChartKind];
 }
 
@@ -85,7 +93,9 @@ export function task1KeyFeatures(specs: VisualSpec[]): KeyFeature[] {
         ? mapKeyFeatures(spec, chart)
         : isMapList(spec)
           ? mapListKeyFeatures(spec, chart)
-          : chartKeyFeatures([spec]).map((feature) => ({ ...feature, chart })),
+          : isMapSingle(spec)
+            ? mapSingleKeyFeatures(spec, chart)
+            : chartKeyFeatures([spec]).map((feature) => ({ ...feature, chart })),
   );
   return features.map((feature, index) => ({ ...feature, id: `k${index + 1}` }));
 }
@@ -113,6 +123,7 @@ export function groundTruthText(specs: VisualSpec[]): string {
       if (isProcess(spec)) return processText(spec, index);
       if (isMap(spec)) return mapText(spec, index);
       if (isMapList(spec)) return mapListText(spec, index);
+      if (isMapSingle(spec)) return mapSingleText(spec, index);
       return chartText(spec, index);
     })
     .join("\n\n");
@@ -123,6 +134,7 @@ export function visualGuidance(specs: VisualSpec[]): string {
   if (specs.some(isProcess)) {
     return "This is a process diagram. Claims are about the stages, their order and what happens at each. A detail paragraph reports the stages in sequence (first, next, after that, finally), often in the passive.";
   }
+  if (specs.some(isMapSingle)) return MAP_SINGLE_GUIDANCE;
   if (specs.some((spec) => isMap(spec) || isMapList(spec))) {
     return "These are two maps of one place at different times. Claims are about the features, where they are, and how they changed. A detail paragraph reports the changes by area of the map (in the north, to the east of the road), mostly in the passive.";
   }

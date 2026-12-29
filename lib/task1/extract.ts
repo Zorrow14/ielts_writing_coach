@@ -17,14 +17,15 @@ import { generateJson, LOW_TEMPERATURE, type InlineImage } from "../gemini";
 import type { Generate } from "./repair";
 import { normaliseUnit } from "./generator";
 import type { MapListSpec } from "./map-list";
+import type { MapSingleSpec } from "./map-single";
 import type { ProcessSpec } from "./process";
 import { CHART_KINDS, type ChartSpec } from "./spec";
 import type { UploadDraft } from "./upload";
 
-/** The image cannot be used: maps that are not a pair, a photo of a cat, a blank page. */
+/** The image cannot be used: three or more maps, a photo of a cat, a blank page. */
 export class UnsupportedImageError extends Error {
   constructor(readonly reason: "map" | "other") {
-    super(reason === "map" ? "not exactly two maps" : "not a chart, table, process diagram or map");
+    super(reason === "map" ? "not one or two maps" : "not a chart, table, process diagram or map");
     this.name = "UnsupportedImageError";
   }
 }
@@ -69,12 +70,19 @@ const rawMaps = z.object({
   changes: z.array(z.object({ type: z.enum(CHANGE_TYPES), text: z.string() })),
 });
 
+const rawSingleMap = z.object({
+  title: z.string(),
+  features: z.array(z.object({ label: z.string(), place: z.string(), site: z.boolean() })),
+  comparisons: z.array(z.string()),
+});
+
 export const extractionSchema = z.object({
   visual: z.enum(["chart", "process", "map", "other"]),
   description: z.string(),
   charts: z.array(rawChart).max(4),
   process: rawProcess.nullable().optional(),
   maps: rawMaps.nullable().optional(),
+  singleMap: rawSingleMap.nullable().optional(),
 });
 type Extraction = z.infer<typeof extractionSchema>;
 
@@ -200,6 +208,35 @@ const extractionJsonSchema = {
       },
       required: ["title", "maps", "changes"],
     },
+    singleMap: {
+      type: "object",
+      description: "Only for visual=map when the image holds exactly one map. Leave out when it holds two or more.",
+      properties: {
+        title: { type: "string", description: "The map's title as printed; write a short one naming the place if none is printed." },
+        features: {
+          type: "array",
+          description: "Every labelled feature, every area named in the key, and every proposed site.",
+          items: {
+            type: "object",
+            properties: {
+              label: { type: "string", description: "The name exactly as printed, even if it is misspelt." },
+              place: {
+                type: "string",
+                description: "Where it is, in a few words: a compass position, then what it is beside, e.g. 'north-east, beside the railway'.",
+              },
+              site: { type: "boolean", description: "true for a proposed or possible location, false for anything already there." },
+            },
+            required: ["label", "place", "site"],
+          },
+        },
+        comparisons: {
+          type: "array",
+          description: "5 to 10 sentences, each comparing the proposed sites on one point.",
+          items: { type: "string" },
+        },
+      },
+      required: ["title", "features", "comparisons"],
+    },
   },
   required: ["visual", "description", "charts"],
 };
@@ -216,6 +253,7 @@ const PROMPT = [
   "Return visual=chart for line graphs, bar charts, pie charts and tables; give every chart or table in the image (most tasks have one, a few have two).",
   "Return visual=process for a process or life-cycle diagram, with its stages in order. Keep the full wording of every stage label exactly as printed, even when it is a long phrase or sentence; do not shorten, summarise or reword it.",
   "Return visual=map for maps or plans of a place. List every labelled feature of each map. North is at the top unless a compass shows otherwise. Then compare the maps feature by feature: for each name printed on both maps, compare its width, height, length and position inside its own map, and say whether it was enlarged, reduced, extended, shortened, moved or is unchanged. When one feature stands where another used to be, give one 'replaced' entry, not an added and a removed one.",
+  "When the image holds exactly one map, still return visual=map, but fill singleMap and leave maps out: there is no change to report. List every labelled feature, every area named in the key (one entry for each separate area) and every proposed site, copying each name exactly as printed, even if it is misspelt. Then write the comparisons, one sentence for each point the map shows, naming every proposed site in it: where each lies in relation to the city or town centre; which is nearer to the centre, measured from the edge of the centre, or that they are about the same distance when it is close; whether a railway, a road or neither connects it to the centre; which side of the river it is on; the nearest park; the nearest housing; the nearest business area. Give each point once, and skip a point the map does not show. If there are no proposed sites, compare the main features instead. Look at each site separately, state only what can be seen, and do not say which site is better.",
   "Return visual=other for anything else. Leave charts empty unless visual=chart.",
 ].join("\n");
 
@@ -264,13 +302,36 @@ function toMapList(raw: z.infer<typeof rawMaps>): MapListSpec {
   };
 }
 
+/**
+ * The task sentence without the paper's own instruction ("Write a report
+ * comparing both locations."): the app adds the standard one after it.
+ */
+function withoutInstruction(description: string): string {
+  const kept = description
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !/^(write|summari[sz]e|describe|compare|you should)\b/i.test(sentence))
+    .join(" ");
+  return kept || description;
+}
+
+function toMapSingle(raw: z.infer<typeof rawSingleMap>): MapSingleSpec {
+  return {
+    kind: "map_single",
+    title: raw.title.trim(),
+    features: raw.features.map((f) => ({ label: f.label.trim(), place: f.place.trim(), site: f.site })),
+    comparisons: raw.comparisons.map((c) => c.trim()),
+  };
+}
+
 /** The model's reply as a draft, or UnsupportedImageError. Exported for tests. */
 export function draftFrom(data: Extraction): UploadDraft {
   const description = data.description.trim();
   if (data.visual === "map") {
-    // The lists compare exactly two states: one map, or three, has no before and after.
-    if (data.maps?.maps.length !== 2) throw new UnsupportedImageError("map");
-    return { description, specs: [toMapList(data.maps)] };
+    // Two maps are a before and an after; one map is features and comparisons. Three or more fit neither.
+    const count = data.maps?.maps.length ?? 0;
+    if (data.maps && count === 2) return { description, specs: [toMapList(data.maps)] };
+    if (data.singleMap && count < 2) return { description: withoutInstruction(description), specs: [toMapSingle(data.singleMap)] };
+    throw new UnsupportedImageError("map");
   }
   if (data.visual === "process") {
     if (!data.process || data.process.stages.length === 0) throw new UnsupportedImageError("other");
@@ -332,11 +393,18 @@ const mapListSpecSchema = z.object({
   changes: z.array(z.string().max(300)).max(40),
 });
 
+const mapSingleSpecSchema = z.object({
+  kind: z.literal("map_single"),
+  title: label,
+  features: z.array(z.object({ label, place: label, site: z.boolean() })).max(40),
+  comparisons: z.array(z.string().max(300)).max(40),
+});
+
 /**
  * Only the shape: the limits that matter are validateUpload's, which the
  * route runs next and which give the learner readable messages.
  */
 export const confirmedDraftSchema = z.object({
   description: z.string().max(1000),
-  specs: z.array(z.union([chartSpecSchema, processSpecSchema, mapListSpecSchema])).min(1).max(2),
+  specs: z.array(z.union([chartSpecSchema, processSpecSchema, mapListSpecSchema, mapSingleSpecSchema])).min(1).max(2),
 });

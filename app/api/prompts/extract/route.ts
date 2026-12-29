@@ -89,8 +89,8 @@ export async function POST(request: Request) {
         log,
         422,
         error.reason === "map"
-          ? "We need exactly two maps of the same place, before and after, in one picture. Take a photo that shows both."
-          : "We could not find a chart, table, process diagram or pair of maps in that image. Try a clearer, straight-on photo of the visual.",
+          ? "We need one picture with either a single map, or two maps of the same place, before and after. Three or more maps cannot be uploaded."
+          : "We could not find a chart, table, process diagram or map in that image. Try a clearer, straight-on photo of the visual.",
         { errorKind: `unsupported_${error.reason}` },
       );
     }

@@ -101,7 +101,7 @@ export function validateMapList(spec: MapListSpec): string[] {
 }
 
 /** Is this feature named, as whole words, in any change? */
-function mentioned(label: string, changes: string[]): boolean {
+export function mentioned(label: string, changes: string[]): boolean {
   const escaped = key(label).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u");
   return changes.some((change) => pattern.test(key(change)));
@@ -140,7 +140,7 @@ export function mapListKeyFeatures(spec: MapListSpec, chart: number): Omit<KeyFe
   ];
 }
 
-export function mapListFeatureLine(feature: MapListFeature): string {
+export function mapListFeatureLine(feature: Pick<MapListFeature, "label" | "place">): string {
   const place = feature.place.trim();
   return place ? `${feature.label.trim()}: ${place}` : feature.label.trim();
 }
