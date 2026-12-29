@@ -103,6 +103,7 @@ Every visual type takes the same route: Gemini writes a spec, code validates it 
 - The change list (added, removed, moved, replaced) is computed by code by comparing the two states. Gemini only words the key features.
 - An uploaded pair of maps is kept as words instead: the features of each map with their places, and a change list that Gemini drafts and the learner confirms. It is shown as lists, not drawn, and the changes stay hidden until the answer is handed in (owner's decision, 29 Dec 2026).
 - An uploaded single map (for example, two proposed sites for a school) is kept the same way: its features and sites with their places, and comparison statements that Gemini drafts and the learner confirms (owner's decision, 29 Dec 2026).
+- A generated single map ("Map: compare locations") shows 2 or 3 proposed sites on the same grid, with a railway, a centre, housing and a business area added to the feature types. Gemini writes only the spec; the question is a fixed template, and code computes every comparison between the sites. Sites that differ in fewer than three computed facts are rejected (owner's decision, 29 Dec 2026).
 - If validation fails, code sends the error back to Gemini for a repair, at most twice, then asks for a new prompt.
 - Symbols are fixed (rectangles, lines, polygons, circles) with a legend, and every visual has a text description for screen readers.
 

@@ -410,6 +410,16 @@
     background: var(--color-surface-2);
   }
 
+  /* Nine visual types do not fit one row on a phone: let them flow onto more. */
+  .segmented__track--wrap {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .segmented__track--wrap > .segmented__option {
+    flex: 1 1 auto;
+  }
+
   .segmented__option {
     position: relative;
     display: flex;

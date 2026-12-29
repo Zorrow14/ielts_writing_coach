@@ -164,8 +164,24 @@ describe("every chart has a data-table alternative", () => {
     }
   });
 
+  it("a generated map of sites: drawn from its layout, comparisons computed by code and hidden until hand-in, nothing stored but the spec", () => {
+    const view = codeOnly(read("components/MapSitesView.tsx"));
+    assert.match(view, /sitesLayout\(spec\)/);
+    assert.ok(view.indexOf("compareSites(spec)") > view.indexOf("{showComparisons ?"), "comparisons drawn outside the guard");
+    assert.match(codeOnly(read("components/Task1Visual.tsx")), /<MapSitesView key=\{i\} spec=\{spec\} index=\{i\} showComparisons=\{showChanges\} \/>/);
+    assert.doesNotMatch(codeOnly(read("components/Task1Generator.tsx")), /showChanges/);
+    // Gemini is never asked for a comparison: its reply has no field for one.
+    const schema = noComments(read("lib/task1/sites-generator.ts"));
+    assert.match(schema, /required: \["topic", "use", "setting", "title", "features"\]/);
+    assert.doesNotMatch(codeOnly(read("lib/task1/sites-generator.ts")), /compareSites|comparisons/);
+    for (const file of ["lib/task1/map-sites.ts", "lib/task1/sites-generator.ts", "components/MapSitesView.tsx"]) {
+      assert.doesNotMatch(codeOnly(read(file)), /<img\b|localStorage|sessionStorage|\bfetch\(|\bgetDb\b|writeFile|toDataURL/, file);
+      for (const path of imports(read(file))) assert.ok(!/(^|\/)db(\/|$)|@vercel\/blob|^(node:)?fs/.test(path), `${file} imports ${path}`);
+    }
+  });
+
   it("process diagrams and maps: the drawing is hidden, a text description is linked", () => {
-    for (const file of ["components/ProcessDiagram.tsx", "components/MapView.tsx"]) {
+    for (const file of ["components/ProcessDiagram.tsx", "components/MapView.tsx", "components/MapSitesView.tsx"]) {
       const source = read(file);
       for (const m of source.matchAll(/<svg\b([^>]*)>/g)) {
         assert.match(m[1], /aria-hidden="true"/, `${file}: an svg without aria-hidden`);

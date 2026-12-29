@@ -99,7 +99,7 @@ npm run dev | build | lint | typecheck
 npm run test                 # node:test; DB tests skip when DATABASE_URL is unset
 npm run db:generate | db:migrate | db:studio | db:check
 npm run smoke                # one live Gemini JSON-schema call; prints the model ID the API accepted
-npm run live:visuals | live:task2   # live Gemini checks: 10 Task 1 visuals; 5 Task 2 types plus a planted essay
+npm run live:visuals | live:sites | live:task2   # live Gemini checks: 10 Task 1 visuals; 10 maps of proposed sites; 5 Task 2 types plus a planted essay
 npm run smoke:deploy -- <url>   # anonymous checks against a deployment
 npm run a11y                 # axe on every signed-in page; needs a local production server (see Status, Phase 6)
 npm run bootstrap -- invite|promote [--email x] [--apply]   # first admin on an empty DB; dry run without --apply
@@ -140,6 +140,12 @@ type + topic -> Gemini writes visual_spec + answer_key (JSON)
 - Line, bar, pie → Recharts; table → HTML table; mixed → two specs on one topic. Validation: array lengths match, values positive, pie sums to about 100, 3 to 6 categories or series.
 - Process → SVG numbered boxes and arrows, 5 to 9 stages, labels of 4 words or fewer, linear or cycle. Uploaded processes (`validateProcess(spec, { upload: true })`) keep a real paper's wording: labels up to 15 words, notes up to 200 characters; `processLayout` then makes every box taller to fit, never cutting text.
 - Map → SVG grid (e.g. 20×14) with a fixed feature vocabulary (road, building, river, lake, park, trees, farmland, beach, bridge) in an earlier and a later state. Validate: features in bounds, no building overlap, unique labels, 3 to 6 changes. **Code computes the change list** (added, removed, moved, replaced) by diffing the two states. One exception, uploaded maps: the learner confirms the change list (`map_list`) or comparisons (`map_single`) Gemini drafted (owner's decision, 29 Dec 2026).
+- Map with sites to compare → "Map: compare locations" in the generator (since 29 Dec 2026): `kind: "map_sites"` (`lib/task1/map-sites.ts`, generator `lib/task1/sites-generator.ts`, drawing `components/MapSitesView.tsx`). One state on the same grid, plus a railway, a centre, housing, a business area and 2 or 3 sites.
+  - It is saved with subtype `map`, so there was no migration; the request type `map-sites` exists only in the route and the form (`TASK1_REQUEST_TYPES`, `storedSubtype`). "Any" gives either kind of map equally often.
+  - Gemini writes only the spec. Code picks the river's course and numbers the sites, words the question (`sitesDescription`), and computes every comparison (`compareSites`). Sites that differ in fewer than 3 facts are sent back.
+  - Close calls are never claimed: gaps under 1.5 cells are "about the same", and a direction near the line between two compass words gives both. "Next to" is within 1 cell, for a site and for the centre alike.
+  - `toMapSingle` turns the map and its facts into the lists of an uploaded single map, so both are marked the same way. The comparisons stay hidden until hand-in.
+  - This generator alone sets `thinking_level: "low"`. With no thinking and no given river, 2 of 10 maps passed; the last run passed 10 of 10 (`npm run live:sites`).
 - **Code computes key features** (highest, lowest, biggest change, crossovers) from the numbers. Gemini only words them. The task instruction text is a fixed template in code, not model output.
 - Every visual has a screen-reader text description, and every chart has a data-table alternative.
 - An image-model route exists only as optional Phase 7, behind an env flag.

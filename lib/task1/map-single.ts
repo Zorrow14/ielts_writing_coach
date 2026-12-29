@@ -127,8 +127,12 @@ export function mapSingleKeyFeatures(spec: MapSingleSpec, chart: number): Omit<K
   ];
 }
 
-/** The confirmed features, sites and comparisons: the ground truth for a single map. */
-export function mapSingleText(spec: MapSingleSpec, index: number): string {
+/**
+ * The features, sites and comparisons: the ground truth for a single map.
+ * The comparisons come from the learner's confirmed list for an upload, and
+ * from code for a generated map (map-sites.ts).
+ */
+export function mapSingleText(spec: MapSingleSpec, index: number, source: "learner" | "code" = "learner"): string {
   const sites = mapSites(spec);
   return [
     `Visual ${index + 1} (one map of a place): ${spec.title.trim()}.`,
@@ -136,7 +140,9 @@ export function mapSingleText(spec: MapSingleSpec, index: number): string {
     ...spec.features.filter((f) => !f.site).map((f) => `- ${mapListFeatureLine(f)}`),
     ...(sites.length > 0 ? ["Proposed sites (nothing is built there yet):", ...sites.map((f) => `- ${mapListFeatureLine(f)}`)] : []),
     "The places above are short notes. Every comparison below is true, even where a place note does not mention it.",
-    "Comparisons (checked against the picture by the learner; this list is the ground truth):",
+    source === "learner"
+      ? "Comparisons (checked against the picture by the learner; this list is the ground truth):"
+      : "Comparisons (computed from the map; this list is the ground truth):",
     ...spec.comparisons.map((c) => `- ${c.trim()}`),
   ].join("\n");
 }

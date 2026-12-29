@@ -8,6 +8,7 @@
  *   map      an earlier and a later state on a grid (map.ts)
  *   map_list an uploaded pair of maps, kept as words (map-list.ts)
  *   map_single one uploaded map with sites to compare, kept as words (map-single.ts)
+ *   map_sites a generated map with sites to compare, on the grid (map-sites.ts)
  *
  * Pure. Relative imports only (tests run compiled).
  */
@@ -26,12 +27,31 @@ import {
 import { mapKeyFeatures, mapText, validateMap, type MapSpec } from "./map";
 import { mapListKeyFeatures, mapListText, type MapListSpec } from "./map-list";
 import { MAP_SINGLE_GUIDANCE, mapSingleKeyFeatures, mapSingleText, type MapSingleSpec } from "./map-single";
+import { toMapSingle, validateSites, type MapSitesSpec } from "./map-sites";
 import { processKeyFeatures, processText, validateProcess, type ProcessSpec } from "./process";
 
-export type VisualSpec = ChartSpec | ProcessSpec | MapSpec | MapListSpec | MapSingleSpec;
+export type VisualSpec = ChartSpec | ProcessSpec | MapSpec | MapListSpec | MapSingleSpec | MapSitesSpec;
 
 export const TASK1_VISUAL_SUBTYPES = [...CHART_SUBTYPES, "process", "map"] as const;
 export type Task1Subtype = (typeof TASK1_VISUAL_SUBTYPES)[number];
+
+/**
+ * What the generator can be asked for. A map of proposed sites is its own
+ * request, but it is saved with the subtype "map": the spec's kind tells the
+ * two apart, so the database's subtype list did not have to change.
+ */
+export const TASK1_REQUEST_TYPES = [...TASK1_VISUAL_SUBTYPES, "map-sites"] as const;
+export type Task1RequestType = (typeof TASK1_REQUEST_TYPES)[number];
+
+export function storedSubtype(type: Task1RequestType): Task1Subtype {
+  return type === "map-sites" ? "map" : type;
+}
+
+/** "Any": every subtype equally often, and a map is either kind equally often. */
+export function randomRequestType(random: () => number = Math.random): Task1RequestType {
+  const subtype = TASK1_VISUAL_SUBTYPES[Math.floor(random() * TASK1_VISUAL_SUBTYPES.length)];
+  return subtype === "map" && random() < 0.5 ? "map-sites" : subtype;
+}
 
 export function isChart(spec: VisualSpec): spec is ChartSpec {
   return (CHART_KINDS as readonly string[]).includes(spec.kind);
@@ -55,7 +75,12 @@ export function isMapSingle(spec: VisualSpec): spec is MapSingleSpec {
   return spec.kind === "map_single";
 }
 
-export function isChartSubtype(subtype: Task1Subtype): subtype is ChartSubtype {
+/** A generated map with proposed sites to compare. */
+export function isMapSites(spec: VisualSpec): spec is MapSitesSpec {
+  return spec.kind === "map_sites";
+}
+
+export function isChartSubtype(subtype: Task1RequestType): subtype is ChartSubtype {
   return (CHART_SUBTYPES as readonly string[]).includes(subtype);
 }
 
@@ -63,7 +88,7 @@ export function isChartSubtype(subtype: Task1Subtype): subtype is ChartSubtype {
 export function visualKindName(spec: VisualSpec): string {
   if (isProcess(spec)) return "process diagram";
   if (isMap(spec) || isMapList(spec)) return "maps";
-  if (isMapSingle(spec)) return "map";
+  if (isMapSingle(spec) || isMapSites(spec)) return "map";
   return KIND_NAME[spec.kind as ChartKind];
 }
 
@@ -73,6 +98,7 @@ export function visualName(specs: VisualSpec[]): string {
 
 /** Every problem with a prompt's visuals, for the repair loop. Empty when valid. */
 export function validateTask1(specs: VisualSpec[], subtype: Task1Subtype): string[] {
+  if (subtype === "map" && specs.length === 1 && isMapSites(specs[0])) return validateSites(specs[0]);
   if (subtype === "process" || subtype === "map") {
     if (specs.length !== 1 || specs[0].kind !== subtype) {
       return [subtype === "process" ? "A process prompt needs exactly one process diagram." : "A map prompt needs exactly one pair of maps."];
@@ -95,7 +121,9 @@ export function task1KeyFeatures(specs: VisualSpec[]): KeyFeature[] {
           ? mapListKeyFeatures(spec, chart)
           : isMapSingle(spec)
             ? mapSingleKeyFeatures(spec, chart)
-            : chartKeyFeatures([spec]).map((feature) => ({ ...feature, chart })),
+            : isMapSites(spec)
+              ? mapSingleKeyFeatures(toMapSingle(spec), chart)
+              : chartKeyFeatures([spec]).map((feature) => ({ ...feature, chart })),
   );
   return features.map((feature, index) => ({ ...feature, id: `k${index + 1}` }));
 }
@@ -124,6 +152,7 @@ export function groundTruthText(specs: VisualSpec[]): string {
       if (isMap(spec)) return mapText(spec, index);
       if (isMapList(spec)) return mapListText(spec, index);
       if (isMapSingle(spec)) return mapSingleText(spec, index);
+      if (isMapSites(spec)) return mapSingleText(toMapSingle(spec), index, "code");
       return chartText(spec, index);
     })
     .join("\n\n");
@@ -134,7 +163,7 @@ export function visualGuidance(specs: VisualSpec[]): string {
   if (specs.some(isProcess)) {
     return "This is a process diagram. Claims are about the stages, their order and what happens at each. A detail paragraph reports the stages in sequence (first, next, after that, finally), often in the passive.";
   }
-  if (specs.some(isMapSingle)) return MAP_SINGLE_GUIDANCE;
+  if (specs.some((spec) => isMapSingle(spec) || isMapSites(spec))) return MAP_SINGLE_GUIDANCE;
   if (specs.some((spec) => isMap(spec) || isMapList(spec))) {
     return "These are two maps of one place at different times. Claims are about the features, where they are, and how they changed. A detail paragraph reports the changes by area of the map (in the north, to the east of the road), mostly in the passive.";
   }

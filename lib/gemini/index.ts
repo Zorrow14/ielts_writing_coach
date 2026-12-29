@@ -159,7 +159,17 @@ export function modelName(): string {
   return model;
 }
 
-export type GenerationConfig = { temperature?: number; seed?: number };
+export type GenerationConfig = {
+  temperature?: number;
+  seed?: number;
+  /**
+   * How much the model reasons before it answers. Left out, the model's own
+   * default applies (minimal on Flash-Lite). low, medium and high are the
+   * levels current Flash models share
+   * (https://ai.google.dev/gemini-api/docs/thinking, 29 Dec 2026).
+   */
+  thinking_level?: "low" | "medium" | "high";
+};
 
 /** Raw image bytes and their checked type: PNG, JPEG or WebP. */
 export type InlineImage = { data: Uint8Array; mimeType: "image/png" | "image/jpeg" | "image/webp" };

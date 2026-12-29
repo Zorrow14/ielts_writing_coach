@@ -80,7 +80,7 @@ describe("Phase 3: process diagrams and maps are drawn and marked from the store
 
   it("the prompts route stores what generateTask1 made, with the key features computed by code", () => {
     const code = codeOnly(read("app/api/prompts/route.ts"));
-    assert.match(code, /z\.enum\(\[\.\.\.TASK1_VISUAL_SUBTYPES/);
+    assert.match(code, /z\.enum\(\[\.\.\.TASK1_REQUEST_TYPES/);
     assert.match(code, /await generateTask1\(/);
     assert.match(code, /keyFeatures: task1KeyFeatures\(generated\.specs\)/);
     assert.match(code, /specs: generated\.specs,/);

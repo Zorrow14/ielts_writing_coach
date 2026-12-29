@@ -54,7 +54,7 @@ import {
 import { marksLeftFrom } from "@/lib/history";
 import { usageToday } from "@/lib/rate-limit";
 import { isUuid } from "@/lib/route-helpers";
-import { isChart, isMap, isMapList, isMapSingle, visualName, type VisualSpec } from "@/lib/task1/visual";
+import { isChart, isMap, isMapList, isMapSingle, isMapSites, visualName, type VisualSpec } from "@/lib/task1/visual";
 import { isTask2Type, TASK2_TYPE_NAME } from "@/lib/task2/spec";
 import { DATE_TIME_FORMAT } from "@/lib/time";
 
@@ -97,13 +97,16 @@ const MAP_SINGLE_VERDICT: VerdictWords = {
 
 function verdictWords(specs: VisualSpec[]): VerdictWords {
   if (specs.every(isChart)) return CHART_VERDICT;
-  if (specs.some(isMapSingle)) return MAP_SINGLE_VERDICT;
+  if (specs.some((s) => isMapSingle(s) || isMapSites(s))) return MAP_SINGLE_VERDICT;
   return specs.some((s) => isMap(s) || isMapList(s)) ? MAP_VERDICT : PROCESS_VERDICT;
 }
 
 /** "figure and trend", "stage", "feature and change": what the claim check looked at. */
 function claimsAbout(specs: VisualSpec[]): string {
   if (specs.every(isChart)) return "Every figure and trend in your answer, checked against the chart's data.";
+  if (specs.some(isMapSites)) {
+    return "Every place, connection and comparison in your answer, checked against the facts computed from the map.";
+  }
   if (specs.some(isMapSingle)) {
     return "Every place, connection and comparison in your answer, checked against the lists you confirmed for your map.";
   }

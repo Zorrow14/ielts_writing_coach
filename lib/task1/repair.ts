@@ -12,7 +12,7 @@
  * temperature. `generate` is injectable so tests run without the network.
  */
 import type * as z from "zod";
-import { generateJson, LOW_TEMPERATURE, type JsonResult } from "../gemini";
+import { generateJson, LOW_TEMPERATURE, type GenerationConfig, type JsonResult } from "../gemini";
 
 /** Raised when a visual is still invalid after the repairs. */
 export class VisualRejectedError extends Error {
@@ -59,6 +59,8 @@ export async function generateWithRepairs<T>(
     prompt: string;
     jsonSchema: object;
     validator: z.ZodTypeAny;
+    /** For a spec that needs planning, such as a map layout. Left out, the model's default applies. */
+    thinking?: GenerationConfig["thinking_level"];
     /** Turns the model's reply into the stored value, and lists what is wrong with it. */
     build: (data: unknown) => { value: T; problems: string[] };
   },
@@ -78,8 +80,10 @@ export async function generateWithRepairs<T>(
       prompt: request,
       jsonSchema: options.jsonSchema,
       validator: options.validator,
-      generationConfig:
-        repairs === 0 ? { temperature: 0.9, seed: Math.floor(random() * 2_147_483_647) } : { temperature: LOW_TEMPERATURE },
+      generationConfig: {
+        ...(repairs === 0 ? { temperature: 0.9, seed: Math.floor(random() * 2_147_483_647) } : { temperature: LOW_TEMPERATURE }),
+        ...(options.thinking ? { thinking_level: options.thinking } : {}),
+      },
     });
     const built = options.build(result.data);
     problems = built.problems;

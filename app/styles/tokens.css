@@ -81,6 +81,10 @@
     --map-beach: #f3e3b8;
     --map-beach-edge: #b08d43;
     --map-bridge: #8a6a4a;
+    --map-centre: #e3bd93;
+    --map-housing: #f0c9c4;
+    --map-business: #c9cdea;
+    --map-area-edge: #6b655b;
 
     /* --- Typography --------------------------------------------------- */
     --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI",
@@ -208,6 +212,10 @@
     --map-beach: #5a4d2c;
     --map-beach-edge: #c7a55a;
     --map-bridge: #b08a62;
+    --map-centre: #6b4a28;
+    --map-housing: #613a3a;
+    --map-business: #3b4270;
+    --map-area-edge: #a9a295;
   }
 
   /* --- Colour: dark, following the system ------------------------------
@@ -255,6 +263,10 @@
       --map-beach: #5a4d2c;
       --map-beach-edge: #c7a55a;
       --map-bridge: #b08a62;
+      --map-centre: #6b4a28;
+      --map-housing: #613a3a;
+      --map-business: #3b4270;
+      --map-area-edge: #a9a295;
     }
   }
 

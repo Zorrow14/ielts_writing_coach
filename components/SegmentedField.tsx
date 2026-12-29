@@ -16,17 +16,20 @@ export default function SegmentedField({
   legend,
   options,
   value,
+  wrap = false,
 }: {
   name: string;
   legend: string;
   options: readonly Option[];
   /** The currently applied value; "" for none. */
   value: string;
+  /** For many or long options: they flow onto more rows instead of sharing one. */
+  wrap?: boolean;
 }) {
   return (
     <fieldset className="segmented">
       <legend className="field__label">{legend}</legend>
-      <div className="segmented__track">
+      <div className={wrap ? "segmented__track segmented__track--wrap" : "segmented__track"}>
         {options.map((option) => {
           const id = `${name}-${option.value || "all"}`;
           return (

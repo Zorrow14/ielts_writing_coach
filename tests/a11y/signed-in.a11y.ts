@@ -55,7 +55,7 @@ import { task1Question } from "../../lib/task1/spec";
 import type { UploadDraft } from "../../lib/task1/upload";
 import { task1KeyFeatures, type VisualSpec } from "../../lib/task1/visual";
 import { buildTask2 } from "../../lib/task2/spec";
-import { MAP, MAP_LIST, MAP_SINGLE, PROCESS_LINEAR, PROCESS_UPLOAD_LONG } from "../unit/task1-diagram-fixtures";
+import { MAP, MAP_LIST, MAP_SINGLE, MAP_SITES, PROCESS_LINEAR, PROCESS_UPLOAD_LONG } from "../unit/task1-diagram-fixtures";
 import { BAR, LINE, PIE, TABLE } from "../unit/task1-fixtures";
 
 // ---------------------------------------------------------------------------
@@ -229,6 +229,7 @@ async function seed(): Promise<Seeded> {
   const longProcess = await task1Prompt(user, "process", [PROCESS_UPLOAD_LONG], "Instant coffee");
   const mapList = await task1Prompt(user, "map", [MAP_LIST], "Harlow Bay");
   const mapSingle = await task1Prompt(user, "map", [MAP_SINGLE], "Two school sites");
+  const mapSites = await task1Prompt(user, "map", [MAP_SITES], "School sites in Ferndale");
   const essay = await task2Prompt(user);
 
   const t1Marked = (await markedWithCoaching(user, mixed, ESSAY_T1, 150, 6)).attemptId;
@@ -242,6 +243,8 @@ async function seed(): Promise<Seeded> {
   const mapListMarked = (await markedWithCoaching(user, mapList, ESSAY_T1, 150, 6)).attemptId;
   const mapSingleDraft = await drafting(user, mapSingle, "The map shows two sites for a school.");
   const mapSingleMarked = (await markedWithCoaching(user, mapSingle, ESSAY_T1, 150, 6)).attemptId;
+  const mapSitesDraft = await drafting(user, mapSites, "The map shows two sites for a school.");
+  const mapSitesMarked = (await markedWithCoaching(user, mapSites, ESSAY_T1, 150, 6)).attemptId;
   const t2Draft = await drafting(user, essay, "Some people think homework is unnecessary.");
   await addVocab(user, { phrase: "level off", meaning: "stop rising or falling", example: "Sales levelled off in 2010." });
 
@@ -266,6 +269,8 @@ async function seed(): Promise<Seeded> {
       `/results/${mapListMarked}`,
       `/write/${mapSingleDraft}`,
       `/results/${mapSingleMarked}`,
+      `/write/${mapSitesDraft}`,
+      `/results/${mapSitesMarked}`,
       `/write/${t2Draft}`,
       `/results/${t1Marked}`,
       `/results/${t2Marked}`,
@@ -471,7 +476,7 @@ describe("signed-in pages pass axe (WCAG 2.2 A and AA)", { skip: refused ?? fals
       console.log(`\n[${f.impact}] ${f.rule} on ${f.where}: ${f.help}`);
       for (const node of f.nodes) console.log(`    ${node}`);
     }
-    assert.ok(audited >= VIEWPORTS.length * 33, `only ${audited} page checks ran`);
+    assert.ok(audited >= VIEWPORTS.length * 35, `only ${audited} page checks ran`);
     assert.equal(findings.length, 0, `${findings.length} accessibility violations (listed above)`);
   });
 });

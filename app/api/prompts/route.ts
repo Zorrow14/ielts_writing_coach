@@ -1,8 +1,9 @@
 /**
  * POST /api/prompts: generates a new Task 1 visual prompt (plan: "Task 1
- * visuals"): a chart, a mixed pair, a process diagram or two maps. Gemini
+ * visuals"): a chart, a mixed pair, a process diagram, two maps, or
+ * one map with sites to compare. Gemini
  * writes the spec; code validates it (repair loop in lib/task1/repair.ts),
- * computes the key features (and for a map the change list), and writes the
+ * computes the key features (and for a map the changes or comparisons), and writes the
  * task instruction from a fixed template. Spends one "visual" allowance, the
  * daily limit kept separately from marking.
  */
@@ -16,12 +17,12 @@ import { geminiFailure, readBody } from "@/lib/route-helpers";
 import { generateTask1 } from "@/lib/task1/generate";
 import { VisualRejectedError } from "@/lib/task1/repair";
 import { task1Question } from "@/lib/task1/spec";
-import { TASK1_VISUAL_SUBTYPES, task1KeyFeatures } from "@/lib/task1/visual";
+import { randomRequestType, storedSubtype, TASK1_REQUEST_TYPES, task1KeyFeatures } from "@/lib/task1/visual";
 
 export const maxDuration = 60;
 
 const requestSchema = z.object({
-  subtype: z.enum([...TASK1_VISUAL_SUBTYPES, "random"]),
+  subtype: z.enum([...TASK1_REQUEST_TYPES, "random"]),
   topic: z.string().trim().max(60).optional(),
 });
 
@@ -44,13 +45,11 @@ export async function POST(request: Request) {
     }
 
     const avoidTopics = await dbCall("recentTopics", () => recentTopics(userId));
-    const subtype =
-      body.data.subtype === "random"
-        ? TASK1_VISUAL_SUBTYPES[Math.floor(Math.random() * TASK1_VISUAL_SUBTYPES.length)]
-        : body.data.subtype;
+    const type = body.data.subtype === "random" ? randomRequestType() : body.data.subtype;
+    const subtype = storedSubtype(type);
 
     const generated = await generateTask1({
-      subtype,
+      subtype: type,
       topic: body.data.topic || null,
       avoidTopics,
     });
@@ -66,11 +65,13 @@ export async function POST(request: Request) {
         answerKey,
       }),
     );
-    log.note("prompt_generated", { subtype, repairs: generated.repairs });
+    log.note("prompt_generated", { type, repairs: generated.repairs });
 
     return log.finish(
       Response.json({
         promptId,
+        // What was made, so Regenerate makes the same kind again; the prompt itself is saved under subtype.
+        type,
         subtype,
         topic: generated.topic,
         questionText,

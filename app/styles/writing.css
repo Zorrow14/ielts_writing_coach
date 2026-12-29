@@ -258,6 +258,47 @@
     stroke-width: 1;
   }
 
+  /* A map of proposed sites (components/MapSitesView.tsx). Areas also carry their name. */
+  .map-centre,
+  .map-housing,
+  .map-business {
+    stroke: var(--map-area-edge);
+    stroke-width: 1.5;
+  }
+
+  .map-centre {
+    fill: var(--map-centre);
+  }
+
+  .map-housing {
+    fill: var(--map-housing);
+  }
+
+  .map-business {
+    fill: var(--map-business);
+  }
+
+  .map-site {
+    fill: var(--map-ground);
+    stroke: var(--color-accent);
+    stroke-width: 4;
+  }
+
+  .map-railway,
+  .map-road-dashed {
+    fill: none;
+    stroke: var(--color-text);
+    stroke-linejoin: round;
+  }
+
+  .map-road-dashed {
+    stroke-dasharray: 11 7;
+  }
+
+  .map-label--site {
+    font-size: 16px;
+  }
+
   .map-compass,
   .map-compass__n {
     fill: var(--color-text);

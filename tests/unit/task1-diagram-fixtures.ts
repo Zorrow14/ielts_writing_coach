@@ -2,6 +2,7 @@
 import type { MapSpec } from "../../lib/task1/map";
 import type { MapListSpec } from "../../lib/task1/map-list";
 import type { MapSingleSpec } from "../../lib/task1/map-single";
+import type { MapSitesSpec } from "../../lib/task1/map-sites";
 import type { ProcessSpec } from "../../lib/task1/process";
 
 export const PROCESS_LINEAR: ProcessSpec = {
@@ -131,6 +132,33 @@ export const MAP_SINGLE: MapSingleSpec = {
     "A1 is near the park, but A2 is far from any park.",
     "Both A1 and A2 are next to a housing state.",
     "A2 is nearer to the business district than A1.",
+  ],
+};
+
+/**
+ * A generated map of two proposed sites, laid out by hand so its facts are
+ * known without the code: A1 is north of the river, one cell from the railway
+ * and from Elm Park; A2 is south of it, one cell from Mill Road and from the
+ * South Estate, and two cells further from the centre than A1.
+ */
+export const MAP_SITES: MapSitesSpec = {
+  kind: "map_sites",
+  title: "Ferndale",
+  use: "school",
+  setting: "town",
+  width: 20,
+  height: 14,
+  features: [
+    { type: "river", label: "River Ash", points: [{ x: 0, y: 4 }, { x: 7, y: 5 }, { x: 14, y: 3 }, { x: 20, y: 4 }] },
+    { type: "centre", label: "Town centre", x: 8, y: 6, w: 4, h: 3 },
+    { type: "railway", label: "Valley Line", points: [{ x: 10, y: 0 }, { x: 10, y: 6 }] },
+    { type: "road", label: "Mill Road", points: [{ x: 12, y: 8 }, { x: 20, y: 8 }] },
+    { type: "site", label: "A1", x: 11, y: 0, w: 2, h: 2 },
+    { type: "site", label: "A2", x: 18, y: 9, w: 2, h: 2 },
+    { type: "park", label: "Elm Park", x: 14, y: 0, w: 4, h: 3 },
+    { type: "housing", label: "North Estate", x: 3, y: 0, w: 4, h: 3 },
+    { type: "housing", label: "South Estate", x: 14, y: 10, w: 3, h: 3 },
+    { type: "business", label: "Market Quarter", x: 2, y: 7, w: 4, h: 3 },
   ],
 };
 

@@ -15,7 +15,7 @@ import SegmentedField from "./SegmentedField";
 import Task1Visual from "./Task1Visual";
 import { referenceFrom } from "@/lib/error-reference";
 import type { PromptAllowance } from "@/lib/prompt-allowance";
-import type { Task1Subtype, VisualSpec } from "@/lib/task1/visual";
+import type { Task1RequestType, VisualSpec } from "@/lib/task1/visual";
 
 const TYPES = [
   { value: "random", label: "Any" },
@@ -25,10 +25,11 @@ const TYPES = [
   { value: "table", label: "Table" },
   { value: "mixed", label: "Mixed" },
   { value: "process", label: "Process" },
-  { value: "map", label: "Map" },
+  { value: "map", label: "Map: changes over time" },
+  { value: "map-sites", label: "Map: compare locations" },
 ] as const;
 
-type Generated = { promptId: string; subtype: Task1Subtype; topic: string; questionText: string; specs: VisualSpec[] };
+type Generated = { promptId: string; type: Task1RequestType; topic: string; questionText: string; specs: VisualSpec[] };
 type Request = { subtype: string; topic: string | undefined };
 type Failure = { message: string; reference: string | null };
 
@@ -76,7 +77,7 @@ export default function Task1Generator({ visuals }: { visuals: VisualAllowance }
       const made = body as Generated;
       setGenerated(made);
       // Regenerate keeps the type that was actually made ("Any" included) and the topic.
-      setLast({ subtype: made.subtype, topic: request.topic });
+      setLast({ subtype: made.type, topic: request.topic });
     } catch {
       setFailure({ message: "Could not reach the server. Check your connection and try again.", reference: null });
     } finally {
@@ -117,7 +118,7 @@ export default function Task1Generator({ visuals }: { visuals: VisualAllowance }
   return (
     <div className="t1-gen">
       <form className="card t1-gen__form" onSubmit={submit}>
-        <SegmentedField name="subtype" legend="Visual type" options={TYPES} value="random" />
+        <SegmentedField name="subtype" legend="Visual type" options={TYPES} value="random" wrap />
         <div className="field">
           <label htmlFor="topic" className="field__label">
             Topic (optional)

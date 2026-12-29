@@ -50,7 +50,7 @@ export const MAP_AREAS = [
   "a sports ground",
 ] as const;
 
-const ORIGINAL = [
+export const ORIGINAL = [
   "You create original practice material for IELTS Academic Writing Task 1.",
   "Never copy or adapt a question from a real IELTS paper or a published practice book: invent the topic and every detail.",
 ];

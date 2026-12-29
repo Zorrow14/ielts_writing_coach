@@ -95,9 +95,9 @@ export const TYPE_LEGEND: Readonly<Record<MapFeatureType, string>> = {
 // Geometry
 // ---------------------------------------------------------------------------
 
-type Box = { x: number; y: number; w: number; h: number };
+export type Box = { x: number; y: number; w: number; h: number };
 
-function overlapArea(a: Box, b: Box): number {
+export function overlapArea(a: Box, b: Box): number {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   return w > 0 && h > 0 ? w * h : 0;
@@ -109,7 +109,7 @@ function contains(outer: Box, inner: Box): boolean {
   );
 }
 
-function shrink(b: Box, by: number): Box {
+export function shrink(b: Box, by: number): Box {
   return { x: b.x + by, y: b.y + by, w: Math.max(0, b.w - 2 * by), h: Math.max(0, b.h - 2 * by) };
 }
 
@@ -532,11 +532,12 @@ export type MapShapePart =
   | "bridge"
   | "building";
 
-export type MapShape =
-  | { shape: "rect"; part: MapShapePart; x: number; y: number; w: number; h: number; r: number }
-  | { shape: "ellipse"; part: MapShapePart; cx: number; cy: number; rx: number; ry: number }
-  | { shape: "circle"; part: MapShapePart; cx: number; cy: number; r: number }
-  | { shape: "path"; part: MapShapePart; points: Px[]; width: number };
+/** P is the set of parts drawn: a map of proposed sites (map-sites.ts) adds its own. */
+export type MapShape<P = MapShapePart> =
+  | { shape: "rect"; part: P; x: number; y: number; w: number; h: number; r: number }
+  | { shape: "ellipse"; part: P; cx: number; cy: number; rx: number; ry: number }
+  | { shape: "circle"; part: P; cx: number; cy: number; r: number }
+  | { shape: "path"; part: P; points: Px[]; width: number };
 
 export type MapLabel = { text: string; x: number; y: number; box: PxRect };
 
@@ -552,11 +553,11 @@ export type MapLayout = {
 /** Drawing order: ground first, buildings on top. */
 const ORDER: readonly MapFeatureType[] = ["farmland", "beach", "park", "trees", "lake", "river", "road", "bridge", "building"];
 
-function px(p: GridPoint): Px {
+export function px(p: GridPoint): Px {
   return { x: p.x * CELL, y: p.y * CELL };
 }
 
-function shapesFor(f: MapFeature): MapShape[] {
+export function shapesFor(f: MapFeature): MapShape[] {
   if (isLine(f)) {
     const points = f.points.map(px);
     if (f.type === "river") return [{ shape: "path", part: "river", points, width: CELL * 0.9 }];
@@ -607,11 +608,11 @@ function shapesFor(f: MapFeature): MapShape[] {
   }
 }
 
-function boxesOverlap(a: PxRect, b: PxRect): boolean {
+export function boxesOverlap(a: PxRect, b: PxRect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-function clampBox(b: PxRect, W: number, H: number): PxRect {
+export function clampBox(b: PxRect, W: number, H: number): PxRect {
   return {
     x: Math.min(Math.max(b.x, 2), W - 2 - b.w),
     y: Math.min(Math.max(b.y, 2), H - 2 - b.h),
@@ -625,7 +626,7 @@ export function labelSize(text: string): { w: number; h: number } {
 }
 
 /** Where a label could go, best first, as box centres. */
-function candidates(f: MapFeature, size: { w: number; h: number }): Px[] {
+export function candidates(f: MapFeature, size: { w: number; h: number }): Px[] {
   if (isLine(f)) {
     const segments = f.points
       .slice(1)
