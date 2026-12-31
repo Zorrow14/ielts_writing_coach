@@ -20,6 +20,7 @@
     "live:visuals": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node .testbuild/tests/live/visuals-live.js",
     "live:sites": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node .testbuild/tests/live/sites-live.js",
     "live:task2": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node .testbuild/tests/live/task2-live.js",
+    "live:custom": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node .testbuild/tests/live/custom-live.js",
     "a11y": "node scripts/clean-testbuild.mjs && tsc -p tsconfig.tests.json && node --env-file-if-exists=.env.local --test .testbuild/tests/a11y/signed-in.a11y.js"
   },
   "engines": {

@@ -20,6 +20,9 @@ export default async function NewTask2Page() {
         <p className="muted">
           Academic Task 2: write an essay in response to a question in at least 250 words, in about 40 minutes.
         </p>
+        <p>
+          <Link href="/new/task2/custom">Have a question already? Use my own question</Link>
+        </p>
       </header>
       <Task2Generator prompts={prompts} />
     </main>

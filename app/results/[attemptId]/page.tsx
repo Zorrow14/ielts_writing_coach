@@ -676,7 +676,12 @@ export default async function ResultsPage({ params }: { params: Promise<{ attemp
       <details className="disclosure card">
         <summary>Show the task and your answer</summary>
         {task === "task2" ? (
-          <Task2Question questionText={prompt.questionText} parts={prompt.answerKey.parts ?? []} showParts />
+          <Task2Question
+            questionText={prompt.questionText}
+            parts={prompt.answerKey.parts ?? []}
+            showParts
+            exact={prompt.answerKey.origin === "custom"}
+          />
         ) : (
           <>
             <div className="t1-question">

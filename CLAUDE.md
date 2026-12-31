@@ -19,6 +19,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Tests.** `tests/db/phase8.test.ts` (the done-when: second evaluation, re-coach bands unchanged, delete cascade, a second user refused everywhere, shared mark cap for a non-admin), `tests/structure/phase8.test.ts`, and `tests/unit/history.test.ts`. `npm run a11y` now also checks the history pages and the open delete dialog (75 checks, 0 violations; it waits for the dialog's fade-in, or axe measures half-faded colours).
   - An end-to-end run against a production build with real Gemini passed the full flow.
 
+**Custom Task 2 questions: done (31 Dec 2026; an addition, not a phase; no migration).** `/new/task2/custom` (`components/Task2Custom.tsx`), linked from `/new/task2`:
+- **Paste, then confirm.** The learner pastes a question (20 to 1,200 characters), then confirms the type, 1 to 8 parts (up to 200 characters each) and "My own view is required". The rules are in `lib/task2/custom.ts`, shared by the form and the save route.
+  - "Read my question" calls `POST /api/prompts/task2/read` (`lib/task2/read.ts`): one Gemini call that spends one `extract` allowance and saves nothing. The pasted text goes between markers with a random code and is treated as data. Text that is not a Task 2 question gets a 422.
+  - "Fill it in myself" uses no AI and no allowance.
+  - Unusual questions map to the nearest of the five types. Never add enum values for them: the parts carry the detail.
+- **Saved as pasted.** `POST /api/prompts/task2/custom` stores the text byte for byte, never trimmed and never given the template lines, with `answer_key.origin = "custom"`. `Task2Question exact` shows it with every line break. The title in lists is the start of the question (`customTopic`).
+- **Kept away from the generator.** `recentTopics` leaves out custom questions, so pasted text never reaches the question generator's prompt.
+- **Marking is unchanged**: it uses the confirmed parts and `positionRequired`. An unanswered part and a missing position are separate caps, so unticking the view while keeping an opinion part still caps at 5 (the form says so).
+- **Known limit:** the marker sees the question as pasted, so an instruction to an AI left in it can change that learner's own score. Measured: an essay with no opinion got Task Response 5 with the clean question and 8 with a planted note, 4 times out of 4 each. Marking was left as it is because the owner asked for it to stay unchanged; raise it with them before changing it.
+- **Tests.** `tests/unit/task2-custom.test.ts` (with recorded real replies), `tests/db/task2-custom.test.ts`, `tests/structure/task2-custom.test.ts`, and `npm run live:custom` (11 live readings). `npm run a11y` now makes 120 checks.
+
 **Phase 6, your own Task 1 images and hardening: done (16 Dec 2026).** Built:
 - **Upload.** `/new/task1/upload` (`components/Task1Upload.tsx`) takes a chart, table, process diagram, pair of maps or single map (maps since 29 Dec 2026).
   - An uploaded pair of maps is kept as words, not as the grid of a generated map, because grid positions read from a photo are unreliable: `kind: "map_list"` (`lib/task1/map-list.ts`), saved with subtype `map`. It holds each map's features (label and place) and the changes, all confirmed in `components/MapListFields.tsx`. `reviewMapList` names features that will count as unchanged, because Gemini often misses one that only grew, shrank or was extended.
@@ -99,7 +110,7 @@ npm run dev | build | lint | typecheck
 npm run test                 # node:test; DB tests skip when DATABASE_URL is unset
 npm run db:generate | db:migrate | db:studio | db:check
 npm run smoke                # one live Gemini JSON-schema call; prints the model ID the API accepted
-npm run live:visuals | live:sites | live:task2   # live Gemini checks: 10 Task 1 visuals; 10 maps of proposed sites; 5 Task 2 types plus a planted essay
+npm run live:visuals | live:sites | live:task2 | live:custom   # live Gemini checks: 10 Task 1 visuals; 10 maps of proposed sites; 5 Task 2 types plus a planted essay; 11 pasted Task 2 texts
 npm run smoke:deploy -- <url>   # anonymous checks against a deployment
 npm run a11y                 # axe on every signed-in page; needs a local production server (see Status, Phase 6)
 npm run bootstrap -- invite|promote [--email x] [--apply]   # first admin on an empty DB; dry run without --apply

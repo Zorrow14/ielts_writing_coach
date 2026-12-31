@@ -47,6 +47,8 @@ export type Task2AnswerKey = {
   parts: Task2Part[];
   /** True when the question asks for the writer's own view; no clear position then caps Task Response. */
   positionRequired: boolean;
+  /** "custom" marks a question the learner pasted and confirmed (lib/task2/custom.ts). */
+  origin?: "custom";
 };
 
 /** What Gemini writes. Fields a type does not use are empty. */

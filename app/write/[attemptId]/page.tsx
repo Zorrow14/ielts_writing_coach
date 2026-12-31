@@ -63,6 +63,7 @@ export default async function WritePage({ params }: { params: Promise<{ attemptI
               questionText={prompt.questionText}
               parts={prompt.answerKey.parts ?? []}
               showParts={attempt.mode !== "exam"}
+              exact={prompt.answerKey.origin === "custom"}
             />
           ) : (
             <>

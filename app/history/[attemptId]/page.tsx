@@ -350,7 +350,12 @@ export default async function AttemptPage({
       <section className="card" aria-labelledby="task-title">
         <h2 id="task-title">The task</h2>
         {task === "task2" ? (
-          <Task2Question questionText={prompt.questionText} parts={prompt.answerKey.parts ?? []} showParts />
+          <Task2Question
+            questionText={prompt.questionText}
+            parts={prompt.answerKey.parts ?? []}
+            showParts
+            exact={prompt.answerKey.origin === "custom"}
+          />
         ) : (
           <>
             <div className="t1-question">

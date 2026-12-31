@@ -54,9 +54,11 @@ import type { CoachingOutput, StoredCriteria } from "../../lib/marking/shapes";
 import { task1Question } from "../../lib/task1/spec";
 import type { UploadDraft } from "../../lib/task1/upload";
 import { task1KeyFeatures, type VisualSpec } from "../../lib/task1/visual";
+import { customAnswerKey, customTopic } from "../../lib/task2/custom";
 import { buildTask2 } from "../../lib/task2/spec";
 import { MAP, MAP_LIST, MAP_SINGLE, MAP_SITES, PROCESS_LINEAR, PROCESS_UPLOAD_LONG } from "../unit/task1-diagram-fixtures";
 import { BAR, LINE, PIE, TABLE } from "../unit/task1-fixtures";
+import { PASTED_TYPES, RECORDED } from "../unit/task2-custom-fixtures";
 
 // ---------------------------------------------------------------------------
 // Safety
@@ -158,6 +160,18 @@ async function task2Prompt(userId: string) {
   return insertTask2Prompt(userId, { subtype: "opinion", topic: q.topic, questionText: q.questionText, answerKey: q.answerKey });
 }
 
+/** The learner's own question, with the reading a real reply gave. */
+const CUSTOM = { text: PASTED_TYPES[1].text, reply: RECORDED.discussion };
+
+async function customPrompt(userId: string) {
+  return insertTask2Prompt(userId, {
+    subtype: "discussion",
+    topic: customTopic(CUSTOM.text, "discussion"),
+    questionText: CUSTOM.text,
+    answerKey: customAnswerKey(CUSTOM.reply),
+  });
+}
+
 async function drafting(userId: string, promptId: string, text: string): Promise<string> {
   const attemptId = await createAttempt(userId, { promptId, mode: "practice", timeLimits: LIMITS });
   assert.ok(attemptId);
@@ -246,6 +260,7 @@ async function seed(): Promise<Seeded> {
   const mapSitesDraft = await drafting(user, mapSites, "The map shows two sites for a school.");
   const mapSitesMarked = (await markedWithCoaching(user, mapSites, ESSAY_T1, 150, 6)).attemptId;
   const t2Draft = await drafting(user, essay, "Some people think homework is unnecessary.");
+  const customDraft = await drafting(user, await customPrompt(user), "Some people want car-free city centres.");
   await addVocab(user, { phrase: "level off", meaning: "stop rising or falling", example: "Sales levelled off in 2010." });
 
   const testId = await createFullTest(user, { task1PromptId: lineTable, task2PromptId: essay });
@@ -260,6 +275,7 @@ async function seed(): Promise<Seeded> {
       "/new/task1",
       "/new/task1/upload",
       "/new/task2",
+      "/new/task2/custom",
       "/new/test",
       `/write/${t1Draft}`,
       `/write/${processDraft}`,
@@ -272,6 +288,8 @@ async function seed(): Promise<Seeded> {
       `/write/${mapSitesDraft}`,
       `/results/${mapSitesMarked}`,
       `/write/${t2Draft}`,
+      `/write/${customDraft}`,
+      `/history/${customDraft}`,
       `/results/${t1Marked}`,
       `/results/${t2Marked}`,
       `/test/${testId}`,
@@ -404,6 +422,18 @@ async function uploadConfirm(page: Page, draft: UploadDraft) {
   await page.unroute("**/api/prompts/extract");
 }
 
+/** The confirm form for a pasted question: read by a fixture reply, or by hand with its problems listed. */
+async function customConfirm(page: Page, how: "read" | "by hand") {
+  await page.route("**/api/prompts/task2/read", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...CUSTOM.reply, usage: { used: 1, cap: 40 } }) }),
+  );
+  await visit(page, "/new/task2/custom");
+  await page.getByLabel("Your question").fill(CUSTOM.text);
+  await page.getByRole("button", { name: how === "read" ? "Read my question" : "Fill it in myself" }).click();
+  await page.getByRole("heading", { name: how === "read" ? "Check what was read" : "Say what it asks" }).waitFor({ timeout: 15_000 });
+  await page.unroute("**/api/prompts/task2/read");
+}
+
 describe("signed-in pages pass axe (WCAG 2.2 A and AA)", { skip: refused ?? false }, () => {
   let browser: Browser;
   let seeded: Seeded;
@@ -454,6 +484,11 @@ describe("signed-in pages pass axe (WCAG 2.2 A and AA)", { skip: refused ?? fals
           findings.push(...(await audit(page, `${viewport.name} /new/task1/upload (confirm ${name})`)));
           audited += 1;
         }
+        for (const how of ["read", "by hand"] as const) {
+          await customConfirm(page, how);
+          findings.push(...(await audit(page, `${viewport.name} /new/task2/custom (confirm, ${how})`)));
+          audited += 1;
+        }
       } finally {
         await context.close();
       }
@@ -476,7 +511,7 @@ describe("signed-in pages pass axe (WCAG 2.2 A and AA)", { skip: refused ?? fals
       console.log(`\n[${f.impact}] ${f.rule} on ${f.where}: ${f.help}`);
       for (const node of f.nodes) console.log(`    ${node}`);
     }
-    assert.ok(audited >= VIEWPORTS.length * 35, `only ${audited} page checks ran`);
+    assert.ok(audited >= VIEWPORTS.length * 40, `only ${audited} page checks ran`);
     assert.equal(findings.length, 0, `${findings.length} accessibility violations (listed above)`);
   });
 });

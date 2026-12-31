@@ -143,7 +143,7 @@ The main flow is: pick a task, get a prompt, write under the timer, submit, read
 | --- | --- |
 | `/` dashboard | Latest bands per criterion, today's usage against the daily limit, buttons for New Task 1, New Task 2 and Full test. |
 | `/new/task1` | Pick a visual type or choose random, optionally enter a topic. Shows the generated visual and the question line before you start. A "regenerate" button replaces a bad visual. |
-| `/new/task2` | Pick an essay type or random, optionally enter a topic. |
+| `/new/task2` | Pick an essay type or random, optionally enter a topic. "Use my own question" (`/new/task2/custom`) takes a pasted question instead: the learner confirms its type and parts, by AI reading or by hand, and it is kept exactly as pasted (owner's decision, 31 Dec 2026). |
 | `/write/[attemptId]` | Split screen: visual and question on the left, editor on the right, with timer, word count and autosave. Exam mode hides hints and spellcheck. Submit marks the attempt. |
 | `/results/[attemptId]` | Overall task band and four criterion cards with evidence. Annotated essay with inline corrections. For Task 1: data-accuracy table from the claim check, and key features covered versus missed. Target-band model answer behind a toggle. A "rewrite and compare" button starts a second attempt on the same prompt. |
 | `/history` | All attempts with task type, band and word count. |

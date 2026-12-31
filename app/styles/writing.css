@@ -641,6 +641,12 @@
     gap: var(--space-4);
   }
 
+  /* The learner's own question: every line break and space as pasted. */
+  .t2-question__exact {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   .t2-parts {
     display: grid;
     gap: var(--space-2);

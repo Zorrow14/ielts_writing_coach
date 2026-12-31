@@ -38,18 +38,29 @@ export type AttemptStatus = "drafting" | "submitted" | "marked" | "failed";
 export type Task1AnswerKey = { keyFeatures: KeyFeature[]; origin?: "upload" };
 export type TaskType = "task1" | "task2";
 /** prompts.answer_key as read: Task 1 keys hold key features, Task 2 keys hold the parts checklist. */
-export type PromptAnswerKey = Partial<Task1AnswerKey> & Partial<Task2AnswerKey>;
+export type PromptAnswerKey = Partial<Omit<Task1AnswerKey, "origin">> &
+  Partial<Omit<Task2AnswerKey, "origin">> & { origin?: "upload" | "custom" };
 
 // ---------------------------------------------------------------------------
 // Prompts
 // ---------------------------------------------------------------------------
 
-/** The user's recent topics for one task, newest first, so the generator can avoid them. */
+/**
+ * The user's recent topics for one task, newest first, so the generator can
+ * avoid them. A custom question's title is the learner's pasted text, so it is
+ * left out: pasted text never reaches the generator's prompt.
+ */
 export async function recentTopics(userId: string, taskType: TaskType = "task1", limit = 15): Promise<string[]> {
   const rows = await getDb()
     .select({ topic: prompts.topic })
     .from(prompts)
-    .where(and(eq(prompts.userId, userId), eq(prompts.taskType, taskType)))
+    .where(
+      and(
+        eq(prompts.userId, userId),
+        eq(prompts.taskType, taskType),
+        sql`${prompts.answerKey}->>'origin' is distinct from 'custom'`,
+      ),
+    )
     .orderBy(desc(prompts.createdAt))
     .limit(limit);
   return rows.map((r) => r.topic).filter((t): t is string => Boolean(t));
